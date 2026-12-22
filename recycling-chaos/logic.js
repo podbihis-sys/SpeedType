@@ -11,18 +11,19 @@
   const PRESS_TIME = 0.7;
   const LIVES = 3;
 
-  // travel: Sekunden über das Band, gap: Sekunden zwischen zwei Teilen
+  // travel: Sekunden über das Band, gap: Sekunden zwischen zwei Teilen (beides zu Beginn)
+  // ramp: um so viel schneller läuft das Band am Ende des Levels
   const LEVELS = [
-    { n: 12, travel: 7.5, gap: 1.6, cap: 3, mats: ['plastic', 'metal'], gift: 'Parkbank', from: 'Plastikflaschen', tip: 'Tippe auf die Tonne, in die das vorderste Teil gehört. Ist sie voll, tippe sie zum Pressen an.' },
-    { n: 15, travel: 7, gap: 1.45, cap: 3, mats: ['plastic', 'metal', 'paper'], gift: 'Laterne', from: 'Dosen', tip: 'Neu: Papier. Presse volle Tonnen sofort, sonst nehmen sie nichts mehr an.' },
-    { n: 18, travel: 6.8, gap: 1.35, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], gift: 'Bäume', from: 'Töpfen aus Altpapier', tip: 'Neu: Glas. Jetzt sind alle vier Tonnen im Spiel.' },
-    { n: 22, travel: 6.2, gap: 1.2, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], gift: 'Fahrrad', from: 'Getränkedosen', tip: 'Das Band läuft schneller.' },
-    { n: 22, travel: 6.4, gap: 1.25, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, gift: 'Teich', from: 'Altglas-Mosaik', tip: 'Vorsicht, Batterien! Sie dürfen in keine Tonne. Tippe direkt auf die Batterie.' },
-    { n: 25, travel: 5.8, gap: 1.12, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 4, gift: 'Rutsche', from: 'Plastikkanistern', tip: 'Mehr Batterien, mehr Tempo.' },
-    { n: 22, travel: 6.4, gap: 1.25, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, gift: 'Blumenbeet', from: 'Glasflaschen', tip: 'Joghurtbecher mit Aludeckel: Tippe auf den Becher, um beides zu trennen.' },
-    { n: 26, travel: 5.8, gap: 1.12, cap: 5, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, battery: 3, gift: 'Windrad', from: 'Schrott', tip: 'Batterien und Becher zusammen.' },
-    { n: 30, travel: 5.3, gap: 1, cap: 5, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, battery: 4, gift: 'Kiosk', from: 'Karton', tip: 'Fast geschafft. Ruhig bleiben.' },
-    { n: 36, travel: 4.9, gap: 0.92, cap: 5, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 5, battery: 5, gift: 'Heißluftballon', from: 'Plastiktüten', tip: 'Das große Finale.' },
+    { n: 12, travel: 5.8, gap: 1.25, ramp: 0.45, cap: 3, mats: ['plastic', 'metal'], gift: 'Parkbank', from: 'Plastikflaschen', tip: 'Tippe auf die Tonne, in die das vorderste Teil gehört. Ist sie voll, tippe sie zum Pressen an.' },
+    { n: 15, travel: 5.8, gap: 1.2, ramp: 0.45, cap: 3, mats: ['plastic', 'metal', 'paper'], gift: 'Laterne', from: 'Dosen', tip: 'Neu: Papier. Presse volle Tonnen sofort, sonst nehmen sie nichts mehr an.' },
+    { n: 18, travel: 5.8, gap: 1.15, ramp: 0.42, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], gift: 'Bäume', from: 'Töpfen aus Altpapier', tip: 'Neu: Glas. Jetzt sind alle vier Tonnen im Spiel.' },
+    { n: 22, travel: 5.5, gap: 1.08, ramp: 0.42, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], gift: 'Fahrrad', from: 'Getränkedosen', tip: 'Das Band zieht im Lauf des Levels immer stärker an.' },
+    { n: 22, travel: 5.6, gap: 1.1, ramp: 0.4, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, gift: 'Teich', from: 'Altglas-Mosaik', tip: 'Vorsicht, Batterien! Sie dürfen in keine Tonne. Tippe direkt auf die Batterie.' },
+    { n: 25, travel: 5.2, gap: 1.02, ramp: 0.38, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 4, gift: 'Rutsche', from: 'Plastikkanistern', tip: 'Mehr Batterien, mehr Tempo.' },
+    { n: 22, travel: 5.6, gap: 1.12, ramp: 0.38, cap: 4, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, gift: 'Blumenbeet', from: 'Glasflaschen', tip: 'Joghurtbecher mit Aludeckel: Tippe auf den Becher, um beides zu trennen.' },
+    { n: 26, travel: 5.2, gap: 1.02, ramp: 0.36, cap: 5, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, battery: 3, gift: 'Windrad', from: 'Schrott', tip: 'Batterien und Becher zusammen.' },
+    { n: 30, travel: 4.9, gap: 0.95, ramp: 0.34, cap: 5, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, battery: 4, gift: 'Kiosk', from: 'Karton', tip: 'Fast geschafft. Ruhig bleiben.' },
+    { n: 36, travel: 4.6, gap: 0.9, ramp: 0.3, cap: 5, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 5, battery: 5, gift: 'Heißluftballon', from: 'Plastiktüten', tip: 'Das große Finale.' },
   ];
 
   function createGame(index, rng = Math.random) {
@@ -30,7 +31,10 @@
     const queue = [];
     const specials = (lv.battery || 0) + (lv.yogurt || 0);
     for (let i = 0; i < lv.n - specials; i++) {
-      const mat = lv.mats[Math.floor(rng() * lv.mats.length)];
+      let mat;
+      // Nie mehr als zwei gleiche Materialien hintereinander
+      do mat = lv.mats[Math.floor(rng() * lv.mats.length)];
+      while (i > 1 && KINDS[queue[i - 1]] === mat && KINDS[queue[i - 2]] === mat);
       queue.push(PICK[mat][Math.floor(rng() * PICK[mat].length)]);
     }
     // Sonderteile nie als allererstes
@@ -42,6 +46,7 @@
     return {
       index, queue, bins, belt: [], nextId: 1, wait: 0.4,
       lives: LIVES, score: 0, combo: 0, bestCombo: 0, cubes: 0,
+      size: queue.length, speed: 1,
       done: 0, total: queue.length + (lv.yogurt || 0),
       status: 'play', events: [],
     };
@@ -71,15 +76,20 @@
     }
   }
 
+  // Das Band beschleunigt gleichmäßig, je mehr Teile schon gekommen sind
+  const speedOf = (s) => 1 + LEVELS[s.index].ramp * (1 - s.queue.length / s.size);
+
   function step(s, dt) {
-    if (s.status !== 'play') return;
-    const lv = LEVELS[s.index];
+    // Eine laufende Presse fährt auch nach dem Levelende noch hoch
     for (const m in s.bins) {
       const b = s.bins[m];
       if (b.press > 0) b.press = Math.max(0, b.press - dt);
     }
-    for (const it of s.belt) it.x += dt / lv.travel;
-    s.wait -= dt;
+    if (s.status !== 'play') return;
+    const lv = LEVELS[s.index];
+    s.speed = speedOf(s);
+    for (const it of s.belt) it.x += (dt * s.speed) / lv.travel;
+    s.wait -= dt * s.speed;
     if (s.wait <= 0 && s.queue.length) {
       const kind = s.queue.shift();
       s.belt.push({ id: s.nextId++, kind, x: 0 });

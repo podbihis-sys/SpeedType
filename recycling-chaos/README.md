@@ -1,11 +1,13 @@
 # Recycling-Chaos
 
-Spielbarer Prototyp mit 10 Leveln, ohne Werbung und ohne Installation. `index.html` im Browser öffnen.
+Spielbarer 3D-Prototyp mit 10 Leveln, ohne Werbung. In diesem Ordner `python3 -m http.server` starten und
+http://localhost:8000 öffnen (die 3D-Engine Three.js kommt aus dem Netz).
 
 - `LEAN_CANVAS.md`: Geschäftsidee auf einer Seite
 - `logic.js`: Spielregeln und Leveldaten
-- `art.js`: Zeichnungen
-- `game.js`: Anzeige, Eingabe, Ton, Menüs
+- `models.js`: 3D-Modelle
+- `audio.js`: Töne und Musik, Aufnahmen in `sounds/` (alle CC0)
+- `game.js`: 3D-Szene, Eingabe, Menüs
 - Tests: in diesem Ordner `node --test` ausführen
 
 Tasten am Computer: 1 bis 4 für die Tonnen, Leertaste für Batterien und Becher, Esc für Pause.

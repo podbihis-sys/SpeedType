@@ -3,25 +3,30 @@
 <head>
 <meta charset="utf-8">
 <title>Recycling-Chaos</title>
-<meta name="claude:search" content="Spielbarer Prototyp eines Sortierspiels in zehn Leveln. Müll fährt über ein Fließband, man tippt auf die passende Tonne und presst volle Tonnen zusammen. Jedes Level verwandelt eine gezeichnete Müllhalde weiter in einen Park. Recycling game, trash sorting, conveyor belt puzzle.">
+<meta name="claude:search" content="Spielbarer 3D-Prototyp eines Sortierspiels in zehn Leveln. Müll fährt über ein Fließband, das immer schneller wird. Man tippt auf die passende Tonne und zerquetscht volle Tonnen in der Presse. Jedes Level verwandelt eine Müllhalde weiter in einen bunten Park. Recycling game, trash sorting, conveyor belt puzzle.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap">
 <link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
+<canvas id="view" aria-label="Spielfeld: Fließband mit Müll, darunter die Tonnen. Tasten 1 bis 4 wählen eine Tonne, die Leertaste behandelt Batterien und Becher."></canvas>
+<div id="hurt"></div>
+<div id="notes" aria-hidden="true"></div>
+<p id="load">Recycling-Chaos lädt …</p>
 <main id="game">
-  <canvas id="view" aria-label="Spielfeld: Fließband mit Müll, darunter die Tonnen. Tasten 1 bis 4 wählen eine Tonne, die Leertaste behandelt Batterien und Becher."></canvas>
   <header id="hud" hidden>
     <span id="level"></span>
     <span id="lives" role="img"></span>
+    <span id="combo" hidden></span>
     <span id="score"></span>
     <button id="pause" aria-label="Pause"><i></i><i></i></button>
   </header>
   <div id="bar" hidden><b></b></div>
-  <section id="card" aria-live="polite">
+  <section id="card" aria-live="polite" hidden>
     <h1 id="title">Recycling-Chaos</h1>
     <p id="stars" role="img" hidden></p>
-    <p id="text">Sortiere den Müll, zerquetsche ihn in der Presse und baue aus der Müllhalde einen Park.</p>
+    <p id="text"></p>
     <nav id="levels" aria-label="Level wählen"></nav>
     <div id="actions">
       <button id="go" class="main">Spielen</button>
@@ -30,8 +35,11 @@
     </div>
   </section>
 </main>
+<script>
+  // Meldung, falls das Gerät kein 3D kann oder die Engine nicht lädt
+  addEventListener('error', (e) => { const l = document.getElementById('load'); if (l) l.textContent = 'Das Spiel konnte nicht starten. Bitte lade die Seite neu oder nimm einen aktuellen Browser.'; }, true);
+</script>
 <script src="logic.js"></script>
-<script src="art.js"></script>
-<script src="game.js"></script>
+<script type="module" src="game.js"></script>
 </body>
 </html>

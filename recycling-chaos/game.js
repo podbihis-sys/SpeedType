@@ -1,372 +1,450 @@
-// Darstellung, Eingabe, Ton und Menüs. Die Regeln stehen in logic.js.
+// 3D-Darstellung, Eingabe und Menüs. Regeln: logic.js, Modelle: models.js, Ton: audio.js
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as M from './models.js';
+import { createAudio } from './audio.js';
+
+const { LEVELS, KINDS, PRESS_TIME } = window.Logic;
+const $ = (id) => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const audio = createAudio();
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const lerp = (a, b, k) => a + (b - a) * k;
+const special = (it) => ['hazard', 'combo'].includes(KINDS[it.kind]);
+
+// ---- Fortschritt (nur in diesem Browser) ----
+let save = { stars: [], sound: true };
+try { const d = JSON.parse(localStorage.getItem('recycling-chaos')); if (d && Array.isArray(d.stars)) save = { stars: d.stars.slice(0, LEVELS.length), sound: d.sound !== false }; } catch { /* ohne Speicher spielen */ }
+const store = () => { try { localStorage.setItem('recycling-chaos', JSON.stringify(save)); } catch { /* s. o. */ } };
+const cleared = () => { let n = 0; while (n < LEVELS.length && save.stars[n] > 0) n++; return n; };
+
+let mode = 'menu'; // menu | intro | play | pause | end
+let cur = 0, s = null, built = 0, t = 0;
+let endIn = 0, hold = 0, shownAt = 0, shake = 0, turbo = false;
+
+// ---- Szene ----
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.38;
+$('view').addEventListener('webglcontextrestored', () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; });
+scene.fog = new THREE.Fog('#ffffff', 42, 100);
+const camera = new THREE.PerspectiveCamera(46, 1, 1, 200);
+const sun = new THREE.DirectionalLight('#fff0d6', 2.1);
+sun.position.set(-9, 17, 9); sun.target.position.set(0, -1, -5);
+sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sun.shadow.radius = 5;
+Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 14, bottom: -14, near: 1, far: 50 });
+const fill = new THREE.HemisphereLight('#dff4ff', '#b98a5e', 0.55);
+scene.add(sun, sun.target, fill);
+
+// Himmel
+const skyCv = document.createElement('canvas'); skyCv.width = 4; skyCv.height = 256;
+const skyTex = new THREE.CanvasTexture(skyCv); skyTex.colorSpace = THREE.SRGBColorSpace; 
+const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 32), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, toneMapped: false })); scene.add(sky);
+const mix = (a, b, p) => new THREE.Color(a).lerp(new THREE.Color(b), p);
+
+// Gelände
+const GY = -0.6;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 90), new THREE.MeshStandardMaterial({ roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(0, GY, -46.5); ground.receiveShadow = true; scene.add(ground);
+const hills = [[-16, -34, 13, 5.5], [2, -40, 18, 7], [19, -33, 14, 6], [-32, -42, 20, 9], [36, -44, 22, 9]].map(([x, z, r, h], i) => {
+  const m = new THREE.Mesh(M.ball(1, 36), new THREE.MeshStandardMaterial({ roughness: 1 }));
+  m.scale.set(r, h, r * 0.6); m.position.set(x, GY - 0.5, z); m.userData.i = i; scene.add(m); return m;
+});
+const clouds = [[-9, 11, -34, 1.5], [6, 13.5, -38, 1.9], [15, 10, -32, 1.2], [-20, 14, -40, 2]].map(([x, y, z, k]) => { const c = M.cloud(); c.castShadow = false; c.material = c.material.clone(); c.position.set(x, y, z); c.scale.setScalar(k); scene.add(c); return c; });
+const green = new THREE.Group(); green.position.y = GY; green.add(M.tufts(), M.bushes()); scene.add(green);
+const people = [['#ff3f7a', '#f2c29b'], ['#2f86ea', '#8d5a3b'], ['#ffd02e', '#e3a878'], ['#a35bff', '#f2c29b']].map(([a, b], i) => { const p = M.person(a, b); p.userData.i = i; scene.add(p); return p; });
+
+const gifts = M.GIFTS.map((g, i) => {
+  const o = g.make(), h = i === 9 ? null : M.heap(i);
+  o.position.set(g.p[0], GY + (g.y || 0), g.p[1]); o.scale.setScalar(g.s); scene.add(o);
+  if (h) { h.position.set(g.p[0], GY, g.p[1]); h.scale.setScalar(0.85 + -g.p[1] * 0.03); h.rotation.y = i; scene.add(h); }
+  return { o, h, drop: 1, s: g.s, y: GY + (g.y || 0) };
+});
+
+// ---- Maschine ----
+const paint = (c, r = 0.35, metal = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: metal });
+const add = (geo, mat, x, y, z, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+const RED = paint('#e9361f'), DARK = paint('#2b2140', 0.5), STEEL = paint('#c9d5df', 0.25, 0.8);
+const FLOOR = -4.4, BELT = 4.35;
+add(M.box(60, 3.9, 2.4, 0.15), RED, 0, FLOOR + 1.95, -0.35);
+add(M.box(60, 0.3, 7, 0.1), paint('#c22a17', 0.6), 0, FLOOR - 0.15, 3.4);
+add(M.box(60, 0.22, 0.2, 0.08), paint('#ffd02e'), 0, -0.72, 0.9);
 {
-  const { LEVELS, KINDS, PRESS_TIME } = Logic;
-  const A = Art;
-  const $ = (id) => document.getElementById(id);
-  const cv = $('view'), g = cv.getContext('2d');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const W = 400; // logische Breite, die Höhe folgt dem Bildschirm
-  let H = 700, scale = 1;
-
-  // ---- Fortschritt (nur in diesem Browser) ----
-  let save = { stars: [], sound: true };
-  try { const d = JSON.parse(localStorage.getItem('recycling-chaos')); if (d && Array.isArray(d.stars)) save = { stars: d.stars.slice(0, LEVELS.length), sound: d.sound !== false }; } catch {}
-  const store = () => { try { localStorage.setItem('recycling-chaos', JSON.stringify(save)); } catch {} };
-  const cleared = () => { let n = 0; while (n < LEVELS.length && save.stars[n] > 0) n++; return n; };
-
-  let mode = 'menu'; // menu | intro | play | pause | end
-  let cur = Math.min(cleared(), LEVELS.length - 1);
-  let s = null;
-  let built = cleared(), pop = 1;
-  let fly = [], bits = [], notes = [], shake = 0, endIn = 0, t = 0, roll = 0;
-  let hold = 0; // Atempause nach dem Fortsetzen, Tippen geht schon
-  let shownAt = 0;
-
-  // ---- Ton ----
-  let ac = null, noiseBuf = null;
-  function wake() {
-    if (!save.sound) return;
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state !== 'running') ac.resume().catch(() => {});
-    } catch {}
-  }
-  function tone(f, len, type = 'sine', vol = 0.15, to = f, at = 0) {
-    if (!ac || !save.sound) return;
-    const o = ac.createOscillator(), v = ac.createGain(), n = ac.currentTime + at;
-    o.type = type; o.frequency.setValueAtTime(f, n); o.frequency.exponentialRampToValueAtTime(to, n + len);
-    v.gain.setValueAtTime(vol, n); v.gain.exponentialRampToValueAtTime(0.001, n + len);
-    o.connect(v).connect(ac.destination); o.start(n); o.stop(n + len);
-  }
-  function noise(len, freq, vol, at = 0) {
-    if (!ac || !save.sound) return;
-    if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    const b = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(), n = ac.currentTime + at;
-    b.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq;
-    v.gain.setValueAtTime(vol, n); v.gain.exponentialRampToValueAtTime(0.001, n + len);
-    b.connect(f).connect(v).connect(ac.destination); b.start(n, Math.random() * 0.4, len);
-  }
-  const SFX = {
-    sort: (e) => tone(330 * 2 ** (Math.min(e.combo, 14) / 12), 0.14, 'triangle', 0.2),
-    full: () => { tone(880, 0.09, 'square', 0.05); tone(1174, 0.12, 'square', 0.05, 1174, 0.1); },
-    press: (e) => {
-      noise(0.16, 900, 0.3, 0.05); tone(110, 0.3, 'sine', 0.5, 38, 0.18);
-      ({ glass: () => { for (let i = 0; i < 5; i++) tone(1900 + Math.random() * 1600, 0.12, 'triangle', 0.07, 1500, 0.2 + i * 0.03); },
-        metal: () => { noise(0.35, 2600, 0.5, 0.2); tone(210, 0.3, 'square', 0.07, 90, 0.2); },
-        paper: () => noise(0.3, 5000, 0.4, 0.2),
-        plastic: () => { for (let i = 0; i < 4; i++) noise(0.06, 1500 + i * 500, 0.6, 0.2 + i * 0.05); } })[e.mat]();
-    },
-    wrong: () => tone(170, 0.35, 'sawtooth', 0.13, 80),
-    spill: () => { noise(0.3, 400, 0.6); tone(140, 0.35, 'sawtooth', 0.1, 60); },
-    hazard: () => tone(500, 0.22, 'square', 0.07, 1300),
-    split: () => { noise(0.12, 3500, 0.5); tone(700, 0.1, 'triangle', 0.15, 1000); },
-    won: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.2, f, i * 0.11)),
-    lost: () => [392, 330, 262].forEach((f, i) => tone(f, 0.4, 'triangle', 0.18, f, i * 0.17)),
-  };
-
-  // ---- Maße ----
-  const parkH = () => H * 0.4;
-  const beltY = () => parkH() + Math.max(62, H * 0.1);
-  const binTop = () => beltY() + Math.max(76, H * 0.12);
-  const binBot = () => H - 18;
-  const beltX = (x) => 12 + x * (W - 40);
-  const binX = (i, n) => (W / n) * (i + 0.5);
-  const binW = (n) => Math.min(112, W / n - 12);
-  const mats = () => LEVELS[cur].mats;
-
-  function resize() {
-    const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2.5);
-    if (!r.width || !r.height) return;
-    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
-    scale = cv.width / W; H = cv.height / scale;
-  }
-  const sizeWatch = new ResizeObserver(resize); sizeWatch.observe(cv);
-  resize();
-
-  // ---- Effekte ----
-  function burst(x, y, color, n, power = 1) {
-    if (calm.matches) return;
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.28, v = (60 + Math.random() * 190) * power;
-      bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, r: 2 + Math.random() * 5, a, life: 0.8, c: color });
-    }
-  }
-  const note = (x, y, text, c = '#fff') => notes.push({ x, y, text, c, life: 1.1 });
-
-  function handle() {
-    for (const e of s.events.splice(0)) {
-      SFX[e.type]?.(e);
-      const i = mats().indexOf(e.mat), bx = binX(i, mats().length);
-      const from = e.item && { x: beltX(e.item.x), y: beltY() - 20 };
-      if (e.type === 'sort') {
-        fly.push({ kind: e.item.kind, ...from, tx: bx, ty: binTop() + 20, p: 0, d: 0.2 });
-        if (e.full) SFX.full();
-        if (e.combo % 5 === 0) note(W / 2, beltY() - 62, `${e.combo}er-Serie!`, '#ffe14d');
-      } else if (e.type === 'press') {
-        if (!calm.matches) shake = 9;
-        fly.push({ cube: e.mat, x: bx, y: binBot() - 40, tx: A.GIFTS[cur].x * W, ty: A.GIFTS[cur].y * parkH() - 12, p: 0, d: 0.75, wait: 0.35 });
-        burst(bx, binBot() - 50, A.MATS[e.mat].c, 22);
-        note(bx, binTop() - 14, `+${LEVELS[cur].cap * 10}`);
-      } else if (e.type === 'wrong') {
-        fly.push({ kind: e.item.kind, ...from, tx: bx, ty: binTop() - 10, p: 0, d: 0.2, bounce: true });
-        note(bx, binTop() - 16, KINDS[e.item.kind] === 'hazard' ? 'Batterie!' : KINDS[e.item.kind] === 'combo' ? 'Erst trennen!' : 'Falsche Tonne!');
-        if (!calm.matches) shake = 6;
-      } else if (e.type === 'spill') {
-        fly.push({ kind: e.item.kind, ...from, tx: W + 30, ty: beltY() + 90, p: 0, d: 0.4 });
-        note(W - 70, beltY() - 52, 'Übergelaufen!');
-        if (!calm.matches) shake = 6;
-      } else if (e.type === 'hazard') {
-        fly.push({ kind: 'battery', ...from, tx: W / 2, ty: parkH() + 4, p: 0, d: 0.28 });
-        note(from.x, from.y - 40, 'Gesichert!', '#ffe14d');
-      } else if (e.type === 'split') {
-        burst(from.x, from.y, '#ffffff', 10, 0.7);
-        note(from.x, from.y - 40, 'Getrennt!', '#ffe14d');
-      } else if (e.type === 'won' || e.type === 'lost') {
-        endIn = 1.1;
-        if (e.type === 'won') { save.stars[cur] = Math.max(save.stars[cur] || 0, Logic.stars(s)); store(); }
-      }
-    }
-  }
-
-  // ---- Zeichnen ----
-  function machine() {
-    const y0 = parkH(), by = beltY(), n = mats().length;
-    A.rr(g, 0, y0, W, H - y0, 0, '#e8432e');
-    A.rr(g, 0, y0, W, 9, 0, '#ff7a5c');
-    A.rr(g, 0, by + 34, W, H, 0, '#c93524');
-    for (const x of [10, W - 10]) for (const y of [y0 + 22, by + 50, H - 12]) A.el(g, x, y, 3.5, 3.5, '#8f2015');
-    // Sonderbox für Batterien
-    A.rr(g, W / 2 - 34, y0 - 7, 68, 15, 5, A.INK); A.rr(g, W / 2 - 26, y0 - 2, 52, 5, 2, '#ff8a1f');
-    // Band
-    A.rr(g, -10, by, W + 4, 26, 13, A.INK); A.rr(g, -10, by, W + 4, 9, 6, '#55406d');
-    for (let x = (roll % 26) - 26; x < W - 14; x += 26) if (x > -6) A.rr(g, x, by + 2, 3, 6, 1, '#8a73a6');
-    for (let x = 18; x < W; x += 52) { A.el(g, x, by + 17, 6, 6, '#8a73a6'); A.el(g, x, by + 17, 2, 2, A.INK); }
-    // Gefahrenzone am Bandende
-    g.save(); g.beginPath(); g.rect(W - 84, by + 26, 84, 7); g.clip();
-    for (let x = W - 100; x < W + 10; x += 16) A.poly(g, [[x, by + 33], [x + 8, by + 26], [x + 16, by + 26], [x + 8, by + 33]], '#ffe14d');
-    g.restore();
-
-    mats().forEach((m, i) => bin(m, binX(i, n), binW(n)));
-  }
-
-  function bin(m, x, w) {
-    const c = A.MATS[m], b = s ? s.bins[m] : { count: 0, press: 0 }, cap = LEVELS[cur].cap;
-    const top = binTop(), bot = binBot(), h = bot - top, full = b.count >= cap;
-    const wob = full && mode === 'play' && !calm.matches ? Math.sin(t * 26) * 1.6 : 0;
-    const k = b.press > 0 ? 1 - b.press / PRESS_TIME : 0;
-    const ram = b.press > 0 ? (k < 0.3 ? (k / 0.3) ** 2 : 1 - ((k - 0.3) / 0.7) ** 2) : 0;
-    g.save(); g.translate(x + wob, 0);
-    A.rr(g, -w / 2 - 5, top - 12, w + 10, 14, 5, A.INK);
-    A.rr(g, -w / 2, top, w, h, 8, '#4b1712'); // Innenraum
-    const base = bot - 50, room = h - 72;
-    const count = b.press > 0 && k < 0.3 ? cap : b.count;
-    const kinds = { plastic: ['bottle', 'canister'], metal: ['can', 'tin'], paper: ['news', 'box'], glass: ['wine', 'jar'] }[m];
-    const squash = Math.max(0.12, 1 - ram);
-    for (let j = 0; j < count; j++) {
-      const row = Math.floor(j / 2), one = j === cap - 1 && cap % 2;
-      const px = one ? 0 : (j % 2 ? 1 : -1) * w * 0.2, py = base - 16 - row * Math.min(30, room / Math.ceil(cap / 2)) * squash;
-      g.save(); g.translate(px, py); g.scale(0.82, 0.82 * squash); A.item(g, kinds[j % 2], 0, 0, 1, ((j * 7) % 5 - 2) * 0.12); g.restore();
-    }
-    if (ram > 0) { // Stempel der Presse
-      const ry = top + ram * (h - 80);
-      A.rr(g, -7, top - 6, 14, ry - top + 8, 0, '#8ea1b2'); A.rr(g, 1, top - 6, 6, ry - top + 8, 0, '#6d8296');
-      A.rr(g, -w / 2 + 4, ry, w - 8, 18, 3, '#dfe7ee'); A.rr(g, -w / 2 + 4, ry + 12, w - 8, 6, 3, '#8ea1b2');
-    }
-    // Front mit Symbol und Name
-    A.rr(g, -w / 2, bot - 50, w, 50, 8, full ? '#fff' : c.c); A.rr(g, w / 2 - 12, bot - 50, 12, 50, 8, full ? '#e6dcc6' : c.d);
-    g.fillStyle = A.INK; g.textAlign = 'center';
-    g.font = '400 17px "Lilita One", "Arial Black", sans-serif';
-    g.fillText(full ? 'Pressen!' : c.name, -2, bot - 27);
-    for (let j = 0; j < cap; j++) A.el(g, (j - (cap - 1) / 2) * 12 - 2, bot - 14, 4, 4, j < b.count ? A.INK : '#2b1b3d40');
-    if (!full && !count && !ram) A.mark(g, m, 0, top + (h - 50) / 2);
-    g.restore();
-  }
-
-  function draw() {
-    g.setTransform(scale, 0, 0, scale, 0, 0);
-    g.clearRect(0, 0, W, H);
-    g.save();
-    if (shake > 0.3) g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-    A.park(g, W, parkH() + 4, built, pop, calm.matches ? 0 : t);
-    machine();
-    if (s) {
-      const first = Logic.front(s), y = beltY() - 20;
-      for (const it of s.belt) {
-        const x = beltX(it.x);
-        if (it === first && mode === 'play') {
-          A.el(g, x, y - 2, 31, 31, it.x > 0.72 ? '#ffe14d' : '#ffffff55');
-          A.poly(g, [[x - 8, y - 50], [x + 8, y - 50], [x, y - 40]], '#fff');
-        }
-        const hot = ['hazard', 'combo'].includes(KINDS[it.kind]) && !calm.matches;
-        A.item(g, it.kind, x, y, hot ? 1.05 + Math.sin(t * 9) * 0.08 : 1.05);
-      }
-    }
-    for (const f of fly) {
-      if (f.wait > 0) continue;
-      const q = f.p, x = f.x + (f.tx - f.x) * q, y = f.y + (f.ty - f.y) * q - Math.sin(q * 3.14) * (f.cube ? 70 : 34);
-      if (f.cube) A.cube(g, f.cube, x, y, 1.15 - q * 0.6); else A.item(g, f.kind, x, y, 1, q * 4);
-    }
-    for (const b of bits) { g.save(); g.globalAlpha = Math.min(1, b.life * 2); g.translate(b.x, b.y); g.rotate(b.a); A.rr(g, -b.r, -b.r, b.r * 2, b.r * 2, 1, b.c); g.restore(); }
-    g.textAlign = 'center'; g.font = '400 21px "Lilita One", "Arial Black", sans-serif'; g.lineJoin = 'round';
-    for (const n of notes) {
-      const half = g.measureText(n.text).width / 2 + 8, x = Math.max(half, Math.min(W - half, n.x));
-      g.globalAlpha = Math.min(1, n.life * 2.5); g.lineWidth = 5; g.strokeStyle = A.INK;
-      g.strokeText(n.text, x, n.y); g.fillStyle = n.c; g.fillText(n.text, x, n.y);
-    }
-    g.globalAlpha = 1;
-    g.restore();
-  }
-
-  // ---- Ablauf ----
-  function update(dt) {
-    t += dt;
-    if (mode === 'play') {
-      if (hold > 0) hold -= dt; else Logic.step(s, dt);
-      if (s.status === 'play' && hold <= 0) roll += dt * (W / LEVELS[cur].travel);
-      handle(); hud();
-      if (endIn > 0 && (endIn -= dt) <= 0) finish();
-    }
-    if (mode === 'pause') return;
-    if (pop < 1) pop = Math.min(1, pop + dt * 2.2);
-    for (const f of fly) {
-      if (f.wait > 0) { f.wait -= dt; continue; }
-      f.p += dt / f.d;
-      if (f.p >= 1 && f.bounce) Object.assign(f, { x: f.tx, y: f.ty, ty: H + 60, tx: f.tx + 40, p: 0, d: 0.5, bounce: false });
-    }
-    fly = fly.filter((f) => f.p < 1);
-    for (const b of bits) { b.vy += 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += dt * 6; b.life -= dt; }
-    bits = bits.filter((b) => b.life > 0);
-    for (const n of notes) { n.y -= dt * 26; n.life -= dt; }
-    notes = notes.filter((n) => n.life > 0);
-    shake *= Math.max(0, 1 - dt * 9);
-  }
-
-  let last = 0;
-  function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-    update(dt); draw();
-    requestAnimationFrame(frame);
-  }
-
-  let hudKey = '';
-  function hud() {
-    const key = [cur, s.lives, s.score, s.done].join();
-    if (key === hudKey) return;
-    hudKey = key;
-    $('level').textContent = `Level ${cur + 1}`;
-    $('lives').textContent = '♥'.repeat(s.lives) + '♡'.repeat(Logic.LIVES - s.lives);
-    $('lives').setAttribute('aria-label', `${s.lives} Leben`);
-    $('score').textContent = s.score;
-    $('bar').firstElementChild.style.width = `${(100 * s.done) / s.total}%`;
-  }
-
-  function show(title, text, go, { stars = -1, levels = false, menu = false } = {}) {
-    shownAt = performance.now();
-    $('hud').hidden = $('bar').hidden = true;
-    $('card').hidden = false; $('card').scrollTop = 0;
-    $('title').textContent = title; $('text').textContent = text; $('go').textContent = go;
-    $('stars').hidden = stars < 0;
-    if (stars >= 0) {
-      $('stars').setAttribute('aria-label', `${stars} von 3 Sternen`);
-      $('stars').innerHTML = [0, 1, 2].map((i) => (i < stars ? '<b>★</b>' : '★')).join('');
-    }
-    $('menu').hidden = !menu;
-    $('levels').hidden = !levels;
-    if (levels) {
-      const open = cleared();
-      $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" ${i > open ? 'disabled' : ''} ${i === cur ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}, ${save.stars[i] || 0} Sterne">${i + 1}<small>${'★'.repeat(save.stars[i] || 0) || '·'}</small></button>`).join('');
-    }
-  }
-
-  function clearFx() { fly = []; bits = []; notes = []; shake = 0; endIn = 0; }
-
-  function toMenu() {
-    mode = 'menu'; s = null; clearFx(); built = cleared(); pop = 1;
-    cur = Math.min(built, LEVELS.length - 1);
-    show('Recycling-Chaos', built === LEVELS.length ? 'Dein Park ist fertig. Hol dir überall drei Sterne!' : 'Sortiere den Müll, zerquetsche ihn in der Presse und baue aus der Müllhalde einen Park.', `Level ${cur + 1} spielen`, { levels: true });
-  }
-
-  function intro(i) {
-    cur = i; mode = 'intro'; s = null; clearFx(); built = cleared(); pop = 1;
-    show(`Level ${i + 1}: ${LEVELS[i].gift}`, LEVELS[i].tip, 'Los', { menu: true });
-  }
-
-  function start() {
-    clearFx(); hudKey = ''; hold = 0;
-    s = Logic.createGame(cur); resume();
-  }
-  function resume() { mode = 'play'; $('card').hidden = true; $('hud').hidden = $('bar').hidden = false; hud(); }
-
-  function pause() {
-    if (mode !== 'play' || s.status !== 'play') return;
-    mode = 'pause';
-    show('Pause', LEVELS[cur].tip, 'Weiter', { menu: true });
-  }
-
-  function finish() {
-    const lv = LEVELS[cur], n = Logic.stars(s), before = built;
-    mode = 'end';
-    if (!n) return show('Band übergelaufen', `Du hast ${s.done} von ${s.total} Teilen geschafft. Gleich noch mal?`, 'Noch mal', { menu: true });
-    built = cleared();
-    if (built > before) { pop = calm.matches ? 1 : 0.01; burst(A.GIFTS[cur].x * W, A.GIFTS[cur].y * parkH() - 20, '#ffe14d', 30); }
-    const last = cur === LEVELS.length - 1;
-    show(last ? 'Der Park ist fertig!' : `Gebaut: ${lv.gift}`, `Hergestellt aus ${lv.from}. ${s.score} Punkte, längste Serie ${s.bestCombo}.`, last ? 'Zum Park' : 'Weiter', { stars: n, menu: !last });
-  }
-
-  // Wer noch auf die Tonnen tippt, soll nicht aus Versehen die Karte wegdrücken
-  $('card').addEventListener('click', (e) => {
-    if (['end', 'pause'].includes(mode) && performance.now() - shownAt < 450) e.stopPropagation();
-  }, true);
-  $('go').onclick = () => {
-    wake();
-    if (mode === 'menu') intro(cur);
-    else if (mode === 'intro') start();
-    else if (mode === 'pause') { resume(); hold = 1; note(W / 2, beltY() - 62, 'Bereit?'); }
-    else if (mode === 'end') s.status === 'lost' ? start() : cur === LEVELS.length - 1 ? toMenu() : intro(cur + 1);
-  };
-  $('menu').onclick = toMenu;
-  $('pause').onclick = pause;
-  $('levels').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { wake(); intro(+b.dataset.i); } };
-  const soundLabel = () => { $('sound').textContent = save.sound ? 'Ton an' : 'Ton aus'; $('sound').setAttribute('aria-pressed', save.sound); };
-  $('sound').onclick = () => { save.sound = !save.sound; store(); soundLabel(); wake(); tone(660, 0.12, 'triangle'); };
-
-  function special() {
-    const it = s.belt.filter((i) => ['hazard', 'combo'].includes(KINDS[i.kind])).sort((a, b) => b.x - a.x)[0];
-    if (it) Logic.tapItem(s, it.id);
-  }
-
-  cv.addEventListener('pointerdown', (e) => {
-    if (mode !== 'play') return;
-    e.preventDefault(); wake();
-    const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) * W) / r.width, y = ((e.clientY - r.top) * H) / r.height;
-    if (y >= binTop() - 16) {
-      const n = mats().length;
-      Logic.tapBin(s, mats()[Math.max(0, Math.min(n - 1, Math.floor((x * n) / W)))]);
-    } else if (y > beltY() - 62 && y < beltY() + 36) {
-      const near = s.belt.filter((i) => ['hazard', 'combo'].includes(KINDS[i.kind])).map((i) => [Math.abs(beltX(i.x) - x), i]).sort((a, b) => a[0] - b[0])[0];
-      if (near && near[0] < 36) Logic.tapItem(s, near[1].id);
-    }
-    handle();
-  });
-  addEventListener('keydown', (e) => {
-    if (e.repeat || mode !== 'play') return;
-    const m = mats()[+e.key - 1];
-    if (m) Logic.tapBin(s, m);
-    else if (e.key === ' ') { e.preventDefault(); special(); }
-    else if (e.key === 'Escape') pause();
-    handle();
-  });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  addEventListener('blur', pause);
-
-  // Beim Neuladen durch eine neue Version geht das laufende Level nicht verloren
-  function boot(d) {
-    if (d?.save) save = d.save;
-    soundLabel();
-    if (d && d.s && LEVELS[d.cur] && d.s.status === 'play') { built = cleared(); cur = d.cur; s = { ...d.s, events: [] }; mode = 'play'; pause(); } else toMenu();
-    requestAnimationFrame(frame);
-  }
-  const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ cur, s, save }));
-  if (hot?.ready) hot.ready(boot); else boot(hot?.data);
+  const bolts = [];
+  for (let i = -9; i <= 9; i++) for (const y of [-1.15, -3.9]) bolts.push([M.cyl(0.09, 0.09, 0.08, 10), '#8f1d10', [i * 1.03 + 0.5, y, 0.88], [1.57, 0, 0]]);
+  scene.add(M.mesh(bolts));
 }
+// Band mit Rippen
+const ribs = document.createElement('canvas'); ribs.width = 64; ribs.height = 8;
+{ const c = ribs.getContext('2d'); c.fillStyle = '#3b3052'; c.fillRect(0, 0, 64, 8); c.fillStyle = '#54466f'; c.fillRect(0, 0, 10, 8); c.fillStyle = '#271f3a'; c.fillRect(10, 0, 5, 8); }
+const beltTex = new THREE.CanvasTexture(ribs); beltTex.wrapS = THREE.RepeatWrapping; beltTex.repeat.x = 17; beltTex.colorSpace = THREE.SRGBColorSpace;
+const belt = add(new THREE.PlaneGeometry(BELT * 2 + 0.2, 1.5), new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.6 }), 0, 0.02, 0); belt.rotation.x = -Math.PI / 2; belt.castShadow = false;
+add(M.box(BELT * 2 + 0.2, 0.5, 1.5, 0.2), DARK, 0, -0.25, 0);
+for (const z of [-0.82, 0.82]) add(M.box(BELT * 2 + 0.7, 0.24, 0.14, 0.06), STEEL, 0, -0.02, z);
+const rollers = Array.from({ length: 9 }, (_, i) => { const r = add(M.cyl(0.17, 0.17, 0.12, 6), STEEL, -4 + i, -0.27, 0.82); r.rotation.x = Math.PI / 2; return r; });
+// Tor, aus dem der Müll kommt, und Warnlampe am Ende
+const gate = new THREE.Group(); scene.add(gate); gate.position.set(-BELT - 0.1, 0, 0);
+add(M.box(0.8, 2.1, 0.3, 0.1), RED, 0, 0.85, -0.95, gate); add(M.box(0.8, 2.1, 0.3, 0.1), RED, 0, 0.85, 0.95, gate); add(M.box(1, 0.5, 2.4, 0.16), paint('#ffd02e'), 0, 1.95, 0, gate);
+const lampMat = new THREE.MeshStandardMaterial({ color: '#ff5a3c', emissive: '#ff2200', emissiveIntensity: 0, roughness: 0.2 });
+add(M.cyl(0.22, 0.26, 0.16), DARK, BELT - 0.1, 0.12, -0.98); add(M.ball(0.21), lampMat, BELT - 0.1, 0.32, -0.98);
+for (let i = 0; i < 6; i++) add(M.box(0.2, 0.05, 0.28, 0.02), i % 2 ? DARK : paint('#ffd02e'), 3.05 + i * 0.24, 0.11, 0.82).castShadow = false;
+
+// ---- Tonnen mit Presse ----
+const BZ = 2.95, BW = 1.86, BH = 2.75, BD = 1.4;
+const glassMat = new THREE.MeshStandardMaterial({ color: '#dff6ff', transparent: true, opacity: 0.16, roughness: 0.03, depthWrite: false });
+let bins = {};
+function makeBin(m, x, size) {
+  const g = new THREE.Group(); g.position.set(x, FLOOR, BZ); scene.add(g);
+  const c = M.MATS[m], body = paint(c.c, 0.3, m === 'metal' ? 0.45 : 0), glow = paint(c.c, 0.3, m === 'metal' ? 0.45 : 0); glow.emissive.set('#ffffff'); glow.emissiveIntensity = 0;
+  add(M.box(BW, 0.16, BD, 0.06), body, 0, 0.08, 0, g);
+  for (const k of [-1, 1]) add(M.box(0.13, BH, BD, 0.05), body, k * (BW / 2 - 0.065), BH / 2, 0, g);
+  add(M.box(BW, BH, 0.12, 0.05), body, 0, BH / 2, -BD / 2 + 0.06, g);
+  const pane = add(M.box(BW - 0.24, BH - 0.9, 0.05, 0.02), glassMat, 0, 0.9 + (BH - 0.9) / 2, BD / 2 - 0.05, g); pane.castShadow = false;
+  for (const z of [-BD / 2, BD / 2]) add(M.box(BW + 0.16, 0.2, 0.2, 0.08), glow, 0, BH, z, g);
+  for (const k of [-1, 1]) add(M.box(0.2, 0.2, BD + 0.1, 0.08), glow, k * (BW / 2), BH, 0, g);
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 192;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  add(M.box(BW, 0.96, 0.14, 0.07), body, 0, 0.48, BD / 2, g);
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(BW - 0.08, (BW - 0.08) / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
+  label.position.set(0, 0.47, BD / 2 + 0.08); g.add(label);
+  const ram = new THREE.Group(); g.add(ram);
+  add(M.box(BW - 0.36, 0.26, BD - 0.3, 0.06), STEEL, 0, 0, 0, ram); add(M.box(BW - 0.36, 0.09, BD - 0.28, 0.03), paint('#ffd02e'), 0, 0.1, 0, ram); add(M.cyl(0.17, 0.17, 1.8), STEEL, 0, 1, 0, ram); add(M.box(0.8, 0.3, 0.6, 0.1), RED, 0, 1.95, 0, ram);
+  ram.visible = false;
+  return { m, g, glow, cv, tex, ram, key: '', items: [], size, x, hop: 0 };
+}
+function setBins() {
+  const list = LEVELS[cur].mats;
+  if (Object.keys(bins).join() !== list.join()) {
+    for (const b of Object.values(bins)) {
+      for (const o of b.items) b.g.remove(o); // Müllteile teilen sich ihre Formen
+      scene.remove(b.g); b.tex.dispose();
+      b.g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (![glassMat, STEEL, RED].includes(o.material)) o.material.dispose(); } });
+    }
+    bins = {}; const size = [0, 0, 1.4, 1.2, 1][list.length]; list.forEach((m, i) => { bins[m] = makeBin(m, (i - (list.length - 1) / 2) * 2.12 * [0, 0, 1.75, 1.34, 1][list.length], size); });
+  }
+  for (const b of Object.values(bins)) { for (const o of b.items) b.g.remove(o); b.items = []; b.key = ''; }
+}
+function label(b, count, cap) {
+  const full = count >= cap, key = `${count}/${cap}/${fontsReady}`;
+  if (b.key === key) return; b.key = key;
+  const g = b.cv.getContext('2d'), c = M.MATS[b.m]; g.clearRect(0, 0, 384, 192);
+  if (full) { g.fillStyle = '#fff'; g.beginPath(); g.rect(14, 14, 356, 164); g.fill(); }
+  g.fillStyle = full ? '#d3230d' : c.ink; g.textAlign = 'center'; g.font = '400 76px "Lilita One", "Arial Black", sans-serif';
+  g.fillText(full ? 'PRESSEN' : c.name, 192, 98, 340);
+  for (let i = 0; i < cap; i++) { g.globalAlpha = i < count ? 1 : 0.28; g.beginPath(); g.arc(192 + (i - (cap - 1) / 2) * 44, 144, 14, 0, 7); g.fill(); }
+  g.globalAlpha = 1; b.tex.needsUpdate = true;
+}
+const slot = (j) => V((j % 2 ? 1 : -1) * 0.4, 0.9 + Math.floor(j / 2) * 0.62, 0.12 - (j % 2) * 0.12);
+function drop(b, kind, j) { const o = M.item(kind); o.position.copy(slot(j)); o.rotation.set(0.15 * ((j * 7) % 3 - 1), j * 1.3, 0.3 * ((j * 5) % 3 - 1)); o.scale.setScalar(0.8); b.g.add(o); b.items.push(o); return o; }
+
+// ---- Effekte ----
+const N = 220, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.2, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.4 }), N);
+bits.frustumCulled = false; scene.add(bits);
+const bit = Array.from({ length: N }, () => ({ life: 0, p: V(0, 0, 0), v: V(0, 0, 0), r: V(0, 0, 0), s: 1 })); let bi = 0;
+const D = new THREE.Object3D(); D.scale.setScalar(0); D.updateMatrix();
+for (let i = 0; i < N; i++) { bits.setMatrixAt(i, D.matrix); bits.setColorAt(i, new THREE.Color('#fff')); }
+function burst(p, colors, n, power = 1, up = 4) {
+  if (calm) return;
+  for (let i = 0; i < n; i++) {
+    const b = bit[bi]; b.life = 0.7 + Math.random() * 0.8; b.p.copy(p); b.s = 0.5 + Math.random();
+    const a = Math.random() * 6.283, v = (1 + Math.random() * 4) * power;
+    b.v.set(Math.cos(a) * v, up * (0.5 + Math.random()), Math.sin(a) * v * 0.7 + 1); b.r.set(a, v, a * 2);
+    bits.setColorAt(bi, new THREE.Color(colors[i % colors.length])); bi = (bi + 1) % N;
+  }
+  bits.instanceColor.needsUpdate = true;
+}
+let fly = []; // { o, a, b, h, p, d, wait, spin, end }
+const send = (f) => { f.p = 0; f.wait ||= 0; fly.push(f); };
+const ndc = V(0, 0, 0);
+const screen = (p) => { ndc.copy(p).project(camera); const r = $('view').getBoundingClientRect(); return [(ndc.x + 1) / 2 * r.width, (1 - ndc.y) / 2 * r.height]; };
+function note(p, text, cls = '') {
+  const [x, y] = screen(p), e = document.createElement('b'), w = $('notes').clientWidth;
+  e.textContent = text; e.className = cls; e.style.left = `${Math.max(80, Math.min(w - 80, x))}px`; e.style.top = `${y}px`;
+  $('notes').append(e); setTimeout(() => e.remove(), 1000);
+}
+const vibrate = (ms) => { try { if (save.sound) navigator.vibrate?.(ms); } catch { /* nicht erlaubt */ } };
+
+// ---- Teile auf dem Band ----
+const onBelt = new Map();
+const beltX = (x) => -BELT + 0.25 + x * (BELT * 2 - 0.25);
+const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, toneMapped: false });
+const ringM = new THREE.Mesh(M.torus(0.62, 0.06, 36), ringMat); ringM.rotation.x = Math.PI / 2; scene.add(ringM);
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.4, 4), ringMat); arrow.rotation.x = Math.PI; scene.add(arrow);
+function syncBelt() {
+  const live = new Set(), first = s && Logic.front(s);
+  for (const it of s?.belt || []) {
+    live.add(it.id);
+    let o = onBelt.get(it.id);
+    if (!o || o.userData.kind !== it.kind) { if (o) scene.remove(o); o = M.item(it.kind); o.userData.kind = it.kind; o.userData.born = t; onBelt.set(it.id, o); scene.add(o); }
+    const age = Math.min(1, (t - o.userData.born) * 6), hot = special(it) && !calm ? Math.sin(t * 10) * 0.07 : 0;
+    o.position.set(beltX(it.x), 0.04 + (calm ? 0 : Math.abs(Math.sin(t * 13 + it.id)) * 0.025 * s.speed), 0);
+    o.rotation.y = it.id * 1.7 + (special(it) ? 0 : 0.4 * it.x); if (special(it)) o.rotation.y = Math.sin(t * 5) * 0.4;
+    o.scale.setScalar((1.02 + hot) * (0.4 + 0.6 * age));
+  }
+  for (const [id, o] of onBelt) if (!live.has(id)) { scene.remove(o); onBelt.delete(id); }
+  const show = !!first && mode === 'play';
+  ringM.visible = arrow.visible = show;
+  if (show) {
+    const x = beltX(first.x), danger = first.x > 0.68;
+    ringM.position.set(x, 0.1, 0); arrow.position.set(x, 1.75 + Math.sin(t * 8) * 0.1, 0); arrow.rotation.y = t * 3;
+    ringMat.color.set(special(first) ? '#ffe14d' : danger ? '#ff5a3c' : '#ffffff');
+  }
+  lampMat.emissiveIntensity = show && first.x > 0.68 ? 2 + Math.sin(t * 22) * 2 : 0;
+}
+
+function handle() {
+  for (const e of s.events.splice(0)) {
+    const b = bins[e.mat], bx = b ? b.x : 0;
+    audio.fx(e.type, e, bx / 6);
+    const from = e.item && V(beltX(e.item.x), 0.05, 0), o = e.item && M.item(e.item.kind);
+    if (o) o.position.copy(from);
+    if (e.type === 'sort') {
+      const j = b.items.length, target = drop(b, e.item.kind, j); target.visible = false; scene.add(o);
+      send({ o, a: from, b: b.g.position.clone().addScaledVector(slot(j), b.size), h: 1.5, d: 0.24, spin: 7, end: () => { target.visible = true; b.hop = 1; burst(V(bx, FLOOR + BH * b.size, BZ), ['#ffffff', M.MATS[b.m].c], 5, 0.5, 2); if (e.full) audio.fx('full', e, bx / 6); } });
+      if (e.combo >= 5 && e.combo % 5 === 0) { note(V(0, 2.6, 0), `${e.combo}er-Serie!`, 'big'); vibrate(20); }
+    } else if (e.type === 'press') {
+      for (const f of fly) if (f.o.parent === scene && !f.cube && Math.abs(f.b.x - bx) < 0.6 && f.b.y < -1) f.p = 1;
+      const q = M.cube(e.mat), g = M.GIFTS[Math.min(cur, 9)];
+      const at = b.g.position.clone().add(V(0, 0.8, 0.1));
+      setTimeout(() => { shake = calm ? 0 : 1; vibrate(45); burst(V(bx, FLOOR + 1.3, BZ + 0.7), [M.MATS[e.mat].c, '#ffffff', M.MATS[e.mat].c], 34, 1.1, 5); }, 150);
+      send({ o: q, cube: 1, a: at, b: V(g.p[0], GY + 0.5, g.p[1]), h: 6, d: 0.95, wait: 0.42, spin: 8, start: () => scene.add(q), end: () => burst(V(g.p[0], GY + 0.6, g.p[1]), ['#ffe14d', '#ffffff'], 14, 0.7, 3) });
+      note(V(bx, -1.2, BZ), `+${LEVELS[cur].cap * 10}`, 'gold');
+    } else if (e.type === 'wrong') {
+      scene.add(o); const k = KINDS[e.item.kind];
+      send({ o, a: from, b: V(bx, FLOOR + BH * b.size + 0.1, BZ), h: 1.5, d: 0.22, spin: 7, end: () => { shake = calm ? 0 : 0.6; scene.add(o); send({ o, a: V(bx, FLOOR + BH * b.size + 0.1, BZ), b: V(bx + 1.5, FLOOR - 3, 8), h: 3, d: 0.6, spin: 14 }); } });
+      note(V(bx, -0.9, BZ), k === 'hazard' ? 'Batterie!' : k === 'combo' ? 'Erst trennen!' : 'Falsche Tonne!', 'bad'); vibrate(90); hurt();
+    } else if (e.type === 'spill') {
+      scene.add(o); send({ o, a: from, b: V(BELT + 1.6, FLOOR, 2.5), h: 0.6, d: 0.45, spin: 9 });
+      note(V(BELT - 1, 1.6, 0), 'Verpasst!', 'bad'); vibrate(90); hurt();
+    } else if (e.type === 'hazard') {
+      scene.add(o); send({ o, a: from, b: V(from.x * 0.4, 9, -3), h: 1, d: 0.5, spin: 12 });
+      burst(from.clone().add(V(0, 0.6, 0)), ['#ffe14d', '#ff7a12'], 16, 0.8); note(from.clone().add(V(0, 1.6, 0)), 'Gesichert!', 'gold');
+    } else if (e.type === 'split') {
+      burst(from.clone().add(V(0, 0.8, 0)), ['#ffffff', '#dfe8ef'], 14, 0.8); note(from.clone().add(V(0, 1.6, 0)), 'Getrennt!', 'gold');
+    } else if (e.type === 'won') {
+      save.stars[cur] = Math.max(save.stars[cur] || 0, Logic.stars(s)); store();
+      endIn = calm ? 1 : 2.5; const nb = cleared();
+      if (nb > built) { built = nb; const g = gifts[built - 1]; g.drop = 0; g.wait = calm ? 0 : 0.8; paintWorld(); }
+      audio.mood(0);
+    } else if (e.type === 'lost') { endIn = 1.1; audio.mood(0); }
+  }
+}
+function hurt() { $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); }
+
+// ---- Welt je nach Fortschritt ----
+let world = 0;
+function paintWorld() {
+  gifts.forEach((g, i) => { g.o.visible = i < built; if (g.h) g.h.userData.gone = i < built; });
+}
+function tintWorld(p) {
+  const top = mix('#c98a4b', '#1f9fe8', p), low = mix('#f6d9a0', '#d3f3ff', p), g = skyCv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, `#${top.getHexString()}`); gr.addColorStop(0.25, `#${top.getHexString()}`); gr.addColorStop(0.49, `#${low.getHexString()}`); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); skyTex.needsUpdate = true;
+  scene.fog.color.copy(low); ground.material.color.copy(mix('#a9794f', '#58c957', p));
+  hills.forEach((h, i) => h.material.color.copy(mix(i % 2 ? '#b98a5c' : '#c79868', i % 2 ? '#4fbf63' : '#7ad873', p)));
+  clouds.forEach((c) => c.material.color.copy(mix('#e6b98a', '#ffffff', p)));
+  green.scale.set(1, Math.max(0.001, Math.min(1, p * 1.5)), 1); green.visible = p > 0.04;
+  people.forEach((m, i) => { m.visible = p > 0.22 + i * 0.18; });
+  sun.color.copy(mix('#ffd9a3', '#fff4e0', p));
+}
+let tinted = -1;
+
+// ---- Kamera ----
+const look = V(0, 0, 0), base = { p: V(0, 0, 0), l: V(0, 0, 0) }, park = { p: V(0, 0, 0), l: V(0, 0, 0) };
+function resize() {
+  const w = innerWidth, h = innerHeight; if (!w || !h) return;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, quality)); renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const p0 = camera.position.clone(), q0 = camera.quaternion.clone();
+  // Spielfeld so einpassen, dass vier Tonnen in die Breite und bis unten passen
+  const half = Math.tan(camera.fov * Math.PI / 360), a = Math.min(camera.aspect, 0.64), pitch = 0.45;
+  const dir = V(0, Math.sin(pitch), Math.cos(pitch)), c = V(0, FLOOR + 1.4, BZ + 0.7);
+  let lo = 0, d = 4.3 / (half * a);
+  for (let k = 0; k < 5; k++) {
+   lo = -4; let hi = 14;
+   for (let i = 0; i < 20; i++) { // Bildmitte so weit anheben, bis die Tonnen am unteren Rand sitzen
+    const m = (lo + hi) / 2; camera.position.copy(c).addScaledVector(dir, d).add(V(0, m, 0)); camera.lookAt(c.x, c.y + m, c.z); camera.updateMatrixWorld();
+    ndc.set(0, FLOOR - 0.15, BZ + 0.8).project(camera); if (ndc.y > -0.96) lo = m; else hi = m;
+   }
+   // Abstand anpassen, bis Tonnen und Band die Breite füllen
+   const w = Math.max(ndc.set(4.32, FLOOR + 1, BZ + 0.7).project(camera).x, ndc.set(4.75, 0, 0.8).project(camera).x);
+   d *= w * camera.aspect / a / 0.98;
+  }
+  base.p.copy(camera.position); base.l.set(c.x, c.y + lo, c.z);
+  const pd = Math.max(1, 0.5 / a);
+  if (mode !== 'play' && mode !== 'pause') { camera.position.copy(p0); camera.quaternion.copy(q0); }
+  park.p.set(0, 7.5, 11 * pd); park.l.set(0, -3.4, -9);
+}
+let quality = 2, camK = 1;
+const wantP = V(0, 0, 0), wantL = V(0, 0, 0);
+function moveCamera(dt) {
+  if (mode === 'menu' || mode === 'intro') { wantP.copy(park.p); wantL.copy(park.l); if (!calm) wantP.x += Math.sin(t * 0.25) * 2.2; }
+  else if ((mode === 'end' || endIn > 0) && s?.status === 'won' && cur === LEVELS.length - 1) {
+    // Finale: der ganze Park im Bild
+    wantP.set(calm ? 0 : Math.sin(t * 0.4) * 3, 10, 14); wantL.set(0, -3.5, -12);
+  } else if ((mode === 'end' || endIn > 0) && s?.status === 'won') {
+    const g = M.GIFTS[cur], y = GY + (g.y || 0); wantP.set(g.p[0] * 0.55 + (calm ? 0 : Math.sin(t * 0.4) * 1.2), y + 6, g.p[1] + 15.5); wantL.set(g.p[0] * 0.9, y - 2.2, g.p[1]);
+  } else { wantP.copy(base.p); wantL.copy(base.l); }
+  const k = calm ? 1 : 1 - Math.exp(-dt * 3.6);
+  camera.position.sub(shakeOff).lerp(wantP, k); look.lerp(wantL, k);
+  shake *= Math.exp(-dt * 8); shakeOff.set((Math.random() - 0.5) * shake * 0.5, (Math.random() - 0.5) * shake * 0.7, 0);
+  camera.position.add(shakeOff); camera.lookAt(look);
+}
+const shakeOff = V(0, 0, 0);
+
+// ---- Ablauf ----
+function update(dt) {
+  if (mode === 'pause') { syncBelt(); return; }
+  t += dt;
+  if (mode === 'play') {
+    if (hold > 0) hold -= dt; else Logic.step(s, dt);
+    if (hold <= 0 && s.status === 'play') {
+      const v = dt * s.speed / LEVELS[cur].travel * (BELT * 2 - 0.25); beltTex.offset.x -= v * 17 / (BELT * 2 + 0.2); for (const r of rollers) r.rotation.y -= v * 4;
+      audio.mood(s.queue.length < s.size * 0.4 ? 2 : 1, s.speed);
+      if (!turbo && s.queue.length <= s.size / 2) { turbo = true; note(V(0, 2.8, 0), 'Schneller!', 'big'); audio.fx('turbo'); }
+    }
+    handle(); hud();
+    if (endIn > 0 && (endIn -= dt) <= 0) finish();
+  }
+  syncBelt();
+  for (const b of Object.values(bins)) {
+    const st = s?.bins[b.m] || { count: 0, press: 0 }, cap = LEVELS[cur].cap, full = st.count >= cap;
+    label(b, st.count, cap);
+    const k = st.press > 0 ? 1 - st.press / PRESS_TIME : 0, r = st.press > 0 ? (k < 0.22 ? (k / 0.22) ** 3 : k < 0.45 ? 1 : 1 - ((k - 0.45) / 0.55) ** 2) : 0;
+    b.ram.visible = r > 0.001; b.ram.position.y = lerp(BH + 1.4, 1.12, r);
+    if (st.press > 0) { const top = b.ram.position.y; for (const o of b.items) { const q = Math.max(0.1, Math.min(1, (top - 0.2) / BH)); o.scale.set(0.8 * (1.3 - q * 0.3), 0.8 * q, 0.8 * (1.3 - q * 0.3)); o.position.y = Math.min(o.position.y, Math.max(0.2, top - 0.3)); } if (k > 0.5) { for (const o of b.items) b.g.remove(o); b.items = []; } }
+    b.glow.emissiveIntensity = full ? 0.45 + Math.sin(t * 12) * 0.35 : 0;
+    b.hop = Math.max(0, b.hop - dt * 5); const w = calm ? 0 : b.hop;
+    b.g.scale.set(1 + w * 0.05, 1 - w * 0.06 + (full && !calm ? Math.sin(t * 12) * 0.012 : 0), 1 + w * 0.05).multiplyScalar(b.size);
+    b.g.rotation.z = full && !calm ? Math.sin(t * 34) * 0.012 : 0;
+  }
+  for (const f of [...fly]) {
+    if (f.wait > 0) { f.wait -= dt; if (f.wait <= 0) f.start?.(); continue; }
+    f.p = Math.min(1, f.p + dt / f.d); const q = f.p;
+    f.o.position.lerpVectors(f.a, f.b, q); f.o.position.y += Math.sin(q * Math.PI) * f.h;
+    f.o.rotation.x += dt * f.spin * 0.6; f.o.rotation.z += dt * f.spin * 0.5;
+    if (f.cube) f.o.scale.setScalar(1.25 - Math.abs(q - 0.15) * 0.5);
+    if (q >= 1) { scene.remove(f.o); fly.splice(fly.indexOf(f), 1); f.end?.(); }
+  }
+  bits.visible = bit.some((b) => b.life > 0);
+  bit.forEach((b, i) => {
+    if (b.life <= 0) return;
+    b.life -= dt; b.v.y -= 13 * dt; b.p.addScaledVector(b.v, dt); D.position.copy(b.p); D.rotation.set(b.r.x + t * 7, b.r.y + t * 5, b.r.z); D.scale.setScalar(b.life > 0 ? b.s * Math.min(1, b.life * 3) : 0); D.updateMatrix(); bits.setMatrixAt(i, D.matrix);
+  });
+  if (bits.visible) bits.instanceMatrix.needsUpdate = true;
+
+  // Park
+  world = calm ? built / 10 : lerp(world, built / 10, Math.min(1, dt * 1.6));
+  if (Math.abs(world - tinted) > 0.004) { tinted = world; tintWorld(world); }
+  gifts.forEach((g, i) => {
+    if (g.h) { const k = g.h.userData.gone ? Math.max(0, (g.h.userData.k ?? 1) - dt * 1.6) : 1; g.h.userData.k = k; g.h.visible = k > 0.01; g.h.position.y = GY - (1 - k) * 1.6; }
+    if (g.wait > 0) { g.wait -= dt; g.o.visible = false; if (g.wait <= 0) g.o.visible = true; else return; }
+    if (g.drop < 1) {
+      const was = g.drop; g.drop = Math.min(1, g.drop + dt * 1.3); const q = g.drop;
+      const fall = q < 0.45 ? 1 - (q / 0.45) ** 2 : 0, wob = q < 0.45 ? 0 : Math.sin((q - 0.45) * 22) * (1 - q) * 0.45;
+      g.o.position.y = g.y + fall * 9; g.o.scale.set(g.s * (1 + wob), g.s * (1 - wob), g.s * (1 + wob));
+      if (was < 0.45 && q >= 0.45) { audio.fx('land'); shake = calm ? 0 : 0.7; const p = V(M.GIFTS[i].p[0], g.y + 1.5, M.GIFTS[i].p[1] + 1); burst(p, ['#ffd02e', '#ff3f7a', '#2f86ea', '#23b567', '#ffffff'], 90, 1.5, 8); }
+    } else { g.o.position.y = g.y + (g.o.userData.float && !calm ? Math.sin(t * 0.9) * 0.35 : 0); g.o.scale.setScalar(g.s); }
+    if (g.o.userData.spin && !calm) g.o.userData.spin.rotation.z -= dt * 1.4;
+  });
+  if (!calm) clouds.forEach((c, i) => { c.position.x += dt * (0.25 + i * 0.08); if (c.position.x > 32) c.position.x = -32; });
+  people.forEach((m, i) => { const w = t * (0.22 + i * 0.05) + i * 2, x = Math.sin(w) * 5.5; m.position.set(x, GY + (calm ? 0 : Math.abs(Math.sin(t * 6 + i)) * 0.1), -13.6 - i * 0.5 + Math.sin(w * 2) * 0.3); m.rotation.y = Math.cos(w) > 0 ? 1.57 : -1.57; });
+  moveCamera(dt);
+}
+
+let last = 0, slow = 0, frames = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const raw = (now - last) / 1000 || 0; last = now;
+  update(Math.min(0.05, raw)); renderer.render(scene, camera);
+  // Schwächere Handys: Auflösung und danach Schatten herunternehmen
+  frames++; if (raw < 0.5 && raw > 1 / 26) slow++; // 30 Bilder/s im Stromsparmodus sind in Ordnung
+  if (frames >= 90) { if (slow > 55 && quality > 1) { quality = quality > 1.5 ? 1.5 : 1; resize(); } else if (slow > 55 && sun.castShadow) sun.castShadow = false; frames = slow = 0; }
+}
+
+let hudKey = '';
+function hud() {
+  const key = [cur, s.lives, s.score, s.done, s.combo].join(); if (key === hudKey) return; hudKey = key;
+  $('level').textContent = `Level ${cur + 1}`;
+  $('lives').textContent = '♥'.repeat(s.lives) + '♡'.repeat(Logic.LIVES - s.lives); $('lives').setAttribute('aria-label', `${s.lives} Leben`);
+  $('score').textContent = s.score; $('bar').firstElementChild.style.width = `${100 * s.done / s.total}%`;
+  const x = Math.min(5, 1 + Math.floor(s.combo / 5)); $('combo').textContent = x > 1 ? `×${x}` : ''; $('combo').hidden = x < 2;
+}
+function show(title, text, go, { stars = -1, levels = false, menu = false } = {}) {
+  shownAt = performance.now(); $('hud').hidden = $('bar').hidden = true; $('card').hidden = false; $('card').scrollTop = 0;
+  $('card').style.animation = 'none'; void $('card').offsetWidth; $('card').style.animation = '';
+  $('title').textContent = title; $('text').textContent = text; $('go').textContent = go; $('stars').hidden = stars < 0;
+  if (stars >= 0) { $('stars').setAttribute('aria-label', `${stars} von 3 Sternen`); $('stars').innerHTML = [0, 1, 2].map((i) => `<b class="${i < stars ? 'on' : ''}">★</b>`).join(''); }
+  $('menu').hidden = !menu; $('levels').hidden = !levels;
+  if (levels) { const open = cleared(); $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" ${i > open ? 'disabled' : ''} ${i === cur ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}, ${save.stars[i] || 0} Sterne">${i + 1}<small>${'★'.repeat(save.stars[i] || 0) || '·'}</small></button>`).join(''); }
+}
+function clearFx() { for (const f of fly) scene.remove(f.o); fly = []; endIn = hold = 0; $('notes').textContent = ''; for (const g of gifts) { g.drop = 1; g.wait = 0; } paintWorld(); }
+function toMenu() {
+  mode = 'menu'; s = null; built = cleared(); cur = Math.min(built, LEVELS.length - 1); clearFx(); setBins(); audio.mood(0);
+  show('Recycling-Chaos', built === LEVELS.length ? 'Dein Park ist fertig. Hol dir überall drei Sterne!' : 'Sortieren, zerquetschen, Park bauen.', `Level ${cur + 1} spielen`, { levels: true });
+}
+function intro(i) { cur = i; mode = 'intro'; s = null; built = cleared(); clearFx(); setBins(); audio.mood(0); show(`Level ${i + 1}: ${LEVELS[i].gift}`, LEVELS[i].tip, 'Los', { menu: true }); }
+function start() { clearFx(); setBins(); hudKey = ''; turbo = false; s = Logic.createGame(cur); hold = calm ? 0 : 0.7; resume(); }
+function resume() { mode = 'play'; $('card').hidden = true; $('hud').hidden = $('bar').hidden = false; hud(); audio.wake(); }
+function pause() { if (mode !== 'play' || s.status !== 'play') return; mode = 'pause'; audio.mood(0); show('Pause', LEVELS[cur].tip, 'Weiter', { menu: true }); }
+function finish() {
+  const lv = LEVELS[cur], n = Logic.stars(s), end = cur === LEVELS.length - 1; mode = 'end';
+  if (!n) return show('Zu viel Chaos!', `Du hast ${s.done} von ${s.total} Teilen geschafft. Gleich noch mal?`, 'Noch mal', { menu: true });
+  show(end ? 'Der Park ist fertig!' : `Gebaut: ${lv.gift}`, `Hergestellt aus ${lv.from}. ${s.score} Punkte, längste Serie ${s.bestCombo}.`, end ? 'Zum Park' : 'Weiter', { stars: n, menu: !end });
+}
+
+// ---- Eingabe ----
+// Wer noch auf die Tonnen tippt, soll nicht aus Versehen die Karte wegdrücken
+$('card').addEventListener('click', (e) => { if (['end', 'pause'].includes(mode) && performance.now() - shownAt < 450) e.stopPropagation(); }, true);
+$('go').onclick = () => {
+  audio.wake(); audio.fx('tap');
+  if (mode === 'menu') intro(cur); else if (mode === 'intro') start();
+  else if (mode === 'pause') { resume(); hold = 1; note(V(0, 2.4, 0), 'Bereit?', 'big'); }
+  else if (mode === 'end') { if (s.status === 'lost') start(); else if (cur === LEVELS.length - 1) toMenu(); else intro(cur + 1); }
+};
+$('menu').onclick = toMenu; $('pause').onclick = pause;
+$('levels').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { audio.wake(); audio.fx('tap'); intro(+b.dataset.i); } };
+const soundLabel = () => { $('sound').textContent = save.sound ? 'Ton an' : 'Ton aus'; $('sound').setAttribute('aria-pressed', save.sound); };
+$('sound').onclick = () => { save.sound = !save.sound; store(); soundLabel(); audio.enable(save.sound); audio.wake(); audio.fx('tap'); };
+$('view').addEventListener('pointerdown', (e) => {
+  if (mode !== 'play') return; e.preventDefault(); audio.wake();
+  const r = $('view').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const near = s.belt.filter(special).map((i) => { const [a, b] = screen(V(beltX(i.x), 0.5, 0)); return [Math.hypot(a - x, b - y), i]; }).sort((a, b) => a[0] - b[0])[0];
+  if (near && near[0] < 48) Logic.tapItem(s, near[1].id);
+  else if (y > screen(V(0, -0.9, 0.9))[1]) {
+    const b = Object.values(bins).map((q) => [Math.abs(screen(V(q.x, FLOOR + 1.3, BZ))[0] - x), q.m]).sort((a, c) => a[0] - c[0])[0]; Logic.tapBin(s, b[1]);
+  }
+  handle();
+});
+addEventListener('keydown', (e) => {
+  if (e.repeat || mode !== 'play') return; const m = LEVELS[cur].mats[+e.key - 1];
+  if (m) Logic.tapBin(s, m);
+  else if (e.key === ' ') { e.preventDefault(); const it = s.belt.filter(special).sort((a, b) => b.x - a.x)[0]; if (it) Logic.tapItem(s, it.id); }
+  else if (e.key === 'Escape') pause();
+  handle();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.sleep(); } else audio.wake(); });
+addEventListener('blur', pause); addEventListener('resize', resize);
+let fontsReady = false; document.fonts?.load('400 40px "Lilita One"').then(() => { fontsReady = true; }).catch(() => {});
+
+// Beim Neuladen durch eine neue Version geht das laufende Level nicht verloren
+function boot(d) {
+  if (d?.save) save = d.save; soundLabel(); audio.enable(save.sound);
+  resize(); $('load').remove();
+  if (d?.s && LEVELS[d.cur] && d.s.status === 'play' && d.s.size) {
+    cur = d.cur; built = cleared(); clearFx(); setBins(); s = { ...d.s, events: [] };
+    const KIND = { plastic: 'bottle', metal: 'can', paper: 'news', glass: 'wine' };
+    for (const m in s.bins) for (let j = 0; j < s.bins[m].count; j++) drop(bins[m], KIND[m], j);
+    mode = 'play'; pause();
+  } else toMenu();
+  world = built / 10; camera.position.copy(park.p); look.copy(park.l);
+  requestAnimationFrame(frame);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ cur, s, save }));
+window.__debug = { get s() { return s; }, screen, V, beltX, get bins() { return bins; }, get info() { return renderer.info.render; }, audio, FLOOR, BZ, update };
+if (hot?.ready) hot.ready(boot); else boot(hot?.data);

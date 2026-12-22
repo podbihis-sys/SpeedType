@@ -4,12 +4,27 @@
 html, body { height: 100%; }
 body {
   margin: 0; overflow: hidden; color: var(--ink);
-  background: linear-gradient(#63c7d6 0 40%, #c93524 40%);
+  background: #e9b877;
   font: 800 16px/1.4 Nunito, system-ui, sans-serif;
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
-#game { position: relative; height: 100%; width: min(100%, 62vh); margin: 0 auto; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#game { position: relative; height: 100%; width: min(100%, 480px); margin: 0 auto; pointer-events: none; }
+#card { pointer-events: auto; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#load { position: fixed; inset: 45% 24px auto; text-align: center; font-size: 18px; }
+
+#notes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#notes b {
+  position: absolute; white-space: nowrap; color: #fff; font: 400 26px/1 "Lilita One", "Arial Black", sans-serif;
+  -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; animation: rise 1s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+#notes .gold { color: var(--sun); }
+#notes .bad { color: #ff8d7a; }
+#notes .big { font-size: 40px; color: var(--sun); }
+@keyframes rise { 0% { transform: translate(-50%, 0) scale(.3); opacity: 0; } 25% { transform: translate(-50%, -26px) scale(1.12); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(-50%, -64px) scale(1); opacity: 0; } }
+#hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 20px #ff1e00; }
+#hurt.on { animation: hurt .5s ease-out; }
+@keyframes hurt { from { opacity: .85; } to { opacity: 0; } }
 h1 { margin: 0; font: 400 clamp(32px, 9vw, 42px)/1.05 "Lilita One", "Arial Black", sans-serif; }
 p { margin: 0; }
 
@@ -17,6 +32,7 @@ p { margin: 0; }
 #hud span { background: var(--paper); border-radius: 99px; padding: 5px 12px; }
 #lives { color: var(--red); letter-spacing: 2px; }
 #score { margin-left: auto; font-variant-numeric: tabular-nums; }
+#combo { color: #fff; background: #d3230d !important; }
 #pause {
   pointer-events: auto; width: 44px; height: 44px; padding: 0; border-radius: 50%;
   display: flex; gap: 5px; align-items: center; justify-content: center; box-shadow: none;
@@ -28,10 +44,15 @@ p { margin: 0; }
 #card {
   position: absolute; inset: auto 12px 12px; max-height: 62%; overflow-y: auto; padding: 20px 18px;
   display: grid; gap: 12px; text-align: center; background: var(--paper); border-radius: 26px;
-  box-shadow: 0 6px 0 #2b1b3d;
+  box-shadow: 0 6px 0 #2b1b3d, 0 18px 40px #2b1b3d66; animation: up .45s cubic-bezier(.2, 1.3, .4, 1) both;
 }
-#stars { font-size: 38px; line-height: 1; color: #d9c9ab; }
-#stars b { color: #f0a400; }
+@keyframes up { from { transform: translateY(60%); opacity: 0; } }
+#stars { font-size: 46px; line-height: 1; color: #d9c9ab; }
+#stars b { display: inline-block; }
+#stars .on { color: #f7a900; animation: star .5s cubic-bezier(.2, 1.8, .4, 1) both; }
+#stars .on:nth-child(2) { animation-delay: .15s; }
+#stars .on:nth-child(3) { animation-delay: .3s; }
+@keyframes star { from { transform: scale(0) rotate(-90deg); } }
 #levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 button {
   min-height: 44px; padding: 8px 14px; border: 0; border-radius: 14px; cursor: pointer;
@@ -48,9 +69,12 @@ button:focus-visible { outline: 3px solid #1769c2; outline-offset: 2px; }
   font: 400 24px/1 "Lilita One", "Arial Black", sans-serif; box-shadow: 0 5px 0 #7d1a12;
 }
 @media (max-height: 500px) {
-  #game { width: min(100%, 420px); }
   #card { max-height: calc(100% - 20px); padding: 12px 16px; gap: 8px; }
   h1 { font-size: 26px; }
   .main { min-height: 44px; }
 }
 .main:active { transform: translateY(4px); box-shadow: 0 1px 0 #7d1a12; }
+@media (prefers-reduced-motion: reduce) {
+  #card, #stars .on, #hurt.on { animation: none; }
+  #notes b { animation-timing-function: linear; }
+}

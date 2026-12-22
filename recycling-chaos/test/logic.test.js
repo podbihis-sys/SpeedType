@@ -27,10 +27,10 @@ function careful(s) {
   return L.tapBin(s, mat), true;
 }
 
-test('jedes Level ist mit 0,5 s Reaktionszeit ohne Fehler schaffbar', () => {
+test('jedes Level ist mit 0,42 s je Aktion ohne Fehler schaffbar', () => {
   for (let i = 0; i < L.LEVELS.length; i++)
     for (let seed = 1; seed <= 50; seed++) {
-      const s = play(i, seed, 0.5, careful);
+      const s = play(i, seed, 0.42, careful);
       assert.equal(L.stars(s), 3, `Level ${i + 1}, Seed ${seed}: ${s.status}, Leben ${s.lives}`);
       assert.equal(s.done, s.total);
     }
@@ -98,4 +98,16 @@ test('früh getrennter Becher: Deckel liegt mit Abstand hinter dem Becher', () =
   const lid = s.belt.find((i) => i.kind === 'lid');
   assert.ok(y.x - lid.x > 0.1);
   assert.equal(L.front(s), y);
+});
+
+test('das Band wird im Lauf des Levels schneller', () => {
+  for (let i = 0; i < L.LEVELS.length; i++) {
+    const s = L.createGame(i, rngFrom(3));
+    L.step(s, 0.01);
+    const start = s.speed;
+    s.queue.length = 0;
+    put(s, 'can', 0);
+    L.step(s, 0.01);
+    assert.ok(start < 1.05 && s.speed >= 1.3, `Level ${i + 1}: ${start} -> ${s.speed}`);
+  }
 });
