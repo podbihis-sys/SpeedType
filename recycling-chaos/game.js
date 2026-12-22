@@ -10,16 +10,30 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const audio = createAudio();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, k) => a + (b - a) * k;
-const special = (it) => ['hazard', 'combo'].includes(KINDS[it.kind]);
+const special = (it) => ['hazard', 'combo', 'bonus'].includes(KINDS[it.kind]);
 
 // ---- Fortschritt (nur in diesem Browser) ----
-let save = { stars: [], sound: true };
-try { const d = JSON.parse(localStorage.getItem('recycling-chaos')); if (d && Array.isArray(d.stars)) save = { stars: d.stars.slice(0, LEVELS.length), sound: d.sound !== false }; } catch { /* ohne Speicher spielen */ }
+const tidy = (d) => {
+  const up = {}; for (const m in M.MATS) up[m] = Math.min(Logic.PRICES.length, Math.max(0, d?.up?.[m] | 0));
+  return { stars: Array.isArray(d?.stars) ? d.stars.slice(0, LEVELS.length) : [], sound: d?.sound !== false, coins: Number.isFinite(d?.coins) ? Math.max(0, d.coins) : 100, up, // 100 Münzen Startguthaben
+    plants: Object.fromEntries(Logic.PLANTS.map((p) => [p.id, Math.min(Logic.PLANT_MAX - 1, Math.max(0, d?.plants?.[p.id] | 0))])),
+    trucks: Math.min(Logic.TRUCKS.length - 1, Math.max(0, d?.trucks | 0)),
+    managers: Object.fromEntries(Logic.MANAGERS.map((m) => [m.id, d?.managers?.[m.id] === true])),
+    since: Number.isFinite(d?.since) ? Math.min(d.since, Date.now()) : Date.now(), zone: d?.zone === 1 ? 1 : 0 };
+};
+let save = tidy();
+try { save = tidy(JSON.parse(localStorage.getItem('recycling-chaos'))); } catch { /* ohne Speicher spielen */ }
 const store = () => { try { localStorage.setItem('recycling-chaos', JSON.stringify(save)); } catch { /* s. o. */ } };
-const cleared = () => { let n = 0; while (n < LEVELS.length && save.stars[n] > 0) n++; return n; };
+// Geschaffte Level einer Welt (je 10). Welt 2 öffnet nach drei Leveln in Welt 1.
+const cleared = (z = zone) => { let n = 0; while (n < 10 && save.stars[z * 10 + n] > 0) n++; return n; };
+const unlocked = (z) => z === 0 || cleared(0) >= 3 || cleared(1) > 0;
+const levelName = (i) => (i < 10 ? `Level ${i + 1}` : `Level 2-${i - 9}`);
+const lastOf = () => cur % 10 === 9;
+let zone = save.zone;
 
-let mode = 'menu'; // menu | intro | play | pause | end
+let mode = 'menu'; // menu | shop | intro | play | pause | end
 let cur = 0, s = null, built = 0, t = 0;
+let world = 0, tinted = -1;
 let endIn = 0, hold = 0, shownAt = 0, shake = 0, turbo = false;
 
 // ---- Szene ----
@@ -59,12 +73,33 @@ const clouds = [[-9, 11, -34, 1.5], [6, 13.5, -38, 1.9], [15, 10, -32, 1.2], [-2
 const green = new THREE.Group(); green.position.y = GY; green.add(M.tufts(), M.bushes()); scene.add(green);
 const people = [['#ff3f7a', '#f2c29b'], ['#2f86ea', '#8d5a3b'], ['#ffd02e', '#e3a878'], ['#a35bff', '#f2c29b']].map(([a, b], i) => { const p = M.person(a, b); p.userData.i = i; scene.add(p); return p; });
 
-const gifts = M.GIFTS.map((g, i) => {
-  const o = g.make(), h = i === 9 ? null : M.heap(i);
+const zones = []; // wird erst gebaut, wenn man die Welt betritt
+let gifts = [];
+const spot = () => M.ZONES[zone][cur % 10];
+const smoke = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(M.ball(0.3, 10), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, roughness: 1 })); m.visible = false; scene.add(m); return m; });
+const road = new THREE.Group(); road.visible = false; scene.add(road);
+{
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(90, 2.1), new THREE.MeshStandardMaterial({ color: '#4d5160', roughness: 0.9 })); r.rotation.x = -Math.PI / 2; r.position.set(0, GY + 0.02, -5.1); r.receiveShadow = true; road.add(r);
+  const d = M.mesh(Array.from({ length: 24 }, (_, i) => [M.box(0.8, 0.02, 0.1, 0.005), '#ffffff', [(i - 12) * 1.8, GY + 0.035, -5.1]]), 'matte'); d.castShadow = false; road.add(d);
+}
+const trucks = [];
+function enterZone(z) {
+  zone = save.zone = z;
+  zones[z] ??= M.ZONES[z].map((g, i) => {
+  const o = g.make(), h = g.y ? null : M.heap(i + z * 4);
   o.position.set(g.p[0], GY + (g.y || 0), g.p[1]); o.scale.setScalar(g.s); scene.add(o);
   if (h) { h.position.set(g.p[0], GY, g.p[1]); h.scale.setScalar(0.85 + -g.p[1] * 0.03); h.rotation.y = i; scene.add(h); }
   return { o, h, drop: 1, s: g.s, y: GY + (g.y || 0) };
-});
+  });
+  gifts = zones[z];
+  zones.forEach((list, k) => list.forEach((g) => { if (k !== z) { g.o.visible = false; if (g.h) g.h.visible = false; } else if (g.h) g.h.userData.k = undefined; }));
+  road.visible = z === 1; built = cleared(); tinted = -1; world = built / 10;
+}
+function syncTrucks() {
+  const n = zone === 1 ? Logic.trucks(save, built) : 0;
+  while (trucks.length < n) { const m = M.truck(['#23b567', '#ff8f1c', '#2f86ea', '#ff3f7a', '#a35bff'][trucks.length]); m.scale.setScalar(0.82); scene.add(m); trucks.push(m); }
+  trucks.forEach((m, i) => { m.visible = i < n; });
+}
 
 // ---- Maschine ----
 const paint = (c, r = 0.35, metal = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: metal });
@@ -136,11 +171,11 @@ function label(b, count, cap) {
   if (full) { g.fillStyle = '#fff'; g.beginPath(); g.rect(14, 14, 356, 164); g.fill(); }
   g.fillStyle = full ? '#d3230d' : c.ink; g.textAlign = 'center'; g.font = '400 76px "Lilita One", "Arial Black", sans-serif';
   g.fillText(full ? 'PRESSEN' : c.name, 192, 98, 340);
-  for (let i = 0; i < cap; i++) { g.globalAlpha = i < count ? 1 : 0.28; g.beginPath(); g.arc(192 + (i - (cap - 1) / 2) * 44, 144, 14, 0, 7); g.fill(); }
+  for (let i = 0; i < cap; i++) { g.globalAlpha = i < count ? 1 : 0.28; g.beginPath(); g.arc(192 + (i - (cap - 1) / 2) * Math.min(44, 340 / cap), 144, Math.min(14, 130 / cap), 0, 7); g.fill(); }
   g.globalAlpha = 1; b.tex.needsUpdate = true;
 }
-const slot = (j) => V((j % 2 ? 1 : -1) * 0.4, 0.9 + Math.floor(j / 2) * 0.62, 0.12 - (j % 2) * 0.12);
-function drop(b, kind, j) { const o = M.item(kind); o.position.copy(slot(j)); o.rotation.set(0.15 * ((j * 7) % 3 - 1), j * 1.3, 0.3 * ((j * 5) % 3 - 1)); o.scale.setScalar(0.8); b.g.add(o); b.items.push(o); return o; }
+const slot = (j, cap) => V((j % 2 ? 1 : -1) * 0.4, 0.9 + Math.floor(j / 2) * Math.min(0.62, 1.55 / Math.ceil(cap / 2)), 0.12 - (j % 2) * 0.12);
+function drop(b, kind, j) { const o = M.item(kind); o.position.copy(slot(j, s.bins[b.m].cap)); o.rotation.set(0.15 * ((j * 7) % 3 - 1), j * 1.3, 0.3 * ((j * 5) % 3 - 1)); o.scale.setScalar(0.8); b.g.add(o); b.items.push(o); return o; }
 
 // ---- Effekte ----
 const N = 220, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.2, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.4 }), N);
@@ -205,15 +240,15 @@ function handle() {
     if (o) o.position.copy(from);
     if (e.type === 'sort') {
       const j = b.items.length, target = drop(b, e.item.kind, j); target.visible = false; scene.add(o);
-      send({ o, a: from, b: b.g.position.clone().addScaledVector(slot(j), b.size), h: 1.5, d: 0.24, spin: 7, end: () => { target.visible = true; b.hop = 1; burst(V(bx, FLOOR + BH * b.size, BZ), ['#ffffff', M.MATS[b.m].c], 5, 0.5, 2); if (e.full) audio.fx('full', e, bx / 6); } });
+      send({ o, a: from, b: b.g.position.clone().addScaledVector(slot(j, s.bins[e.mat].cap), b.size), h: 1.5, d: 0.24, spin: 7, end: () => { target.visible = true; b.hop = 1; burst(V(bx, FLOOR + BH * b.size, BZ), ['#ffffff', M.MATS[b.m].c], 5, 0.5, 2); if (e.full) audio.fx('full', e, bx / 6); } });
       if (e.combo >= 5 && e.combo % 5 === 0) { note(V(0, 2.6, 0), `${e.combo}er-Serie!`, 'big'); vibrate(20); }
     } else if (e.type === 'press') {
       for (const f of fly) if (f.o.parent === scene && !f.cube && Math.abs(f.b.x - bx) < 0.6 && f.b.y < -1) f.p = 1;
-      const q = M.cube(e.mat), g = M.GIFTS[Math.min(cur, 9)];
+      const q = M.cube(e.mat), g = spot();
       const at = b.g.position.clone().add(V(0, 0.8, 0.1));
       setTimeout(() => { shake = calm ? 0 : 1; vibrate(45); burst(V(bx, FLOOR + 1.3, BZ + 0.7), [M.MATS[e.mat].c, '#ffffff', M.MATS[e.mat].c], 34, 1.1, 5); }, 150);
       send({ o: q, cube: 1, a: at, b: V(g.p[0], GY + 0.5, g.p[1]), h: 6, d: 0.95, wait: 0.42, spin: 8, start: () => scene.add(q), end: () => burst(V(g.p[0], GY + 0.6, g.p[1]), ['#ffe14d', '#ffffff'], 14, 0.7, 3) });
-      note(V(bx, -1.2, BZ), `+${LEVELS[cur].cap * 10}`, 'gold');
+      note(V(bx, -1.2, BZ), `+${e.cap * 10}`, 'gold');
     } else if (e.type === 'wrong') {
       scene.add(o); const k = KINDS[e.item.kind];
       send({ o, a: from, b: V(bx, FLOOR + BH * b.size + 0.1, BZ), h: 1.5, d: 0.22, spin: 7, end: () => { shake = calm ? 0 : 0.6; scene.add(o); send({ o, a: V(bx, FLOOR + BH * b.size + 0.1, BZ), b: V(bx + 1.5, FLOOR - 3, 8), h: 3, d: 0.6, spin: 14 }); } });
@@ -224,34 +259,38 @@ function handle() {
     } else if (e.type === 'hazard') {
       scene.add(o); send({ o, a: from, b: V(from.x * 0.4, 9, -3), h: 1, d: 0.5, spin: 12 });
       burst(from.clone().add(V(0, 0.6, 0)), ['#ffe14d', '#ff7a12'], 16, 0.8); note(from.clone().add(V(0, 1.6, 0)), 'Gesichert!', 'gold');
+    } else if (e.type === 'cash') {
+      scene.add(o); send({ o, a: from, b: V(4, 9, -2), h: 1, d: 0.55, spin: 10 });
+      burst(from.clone().add(V(0, 0.7, 0)), ['#ffd02e', '#ffbf1f'], 18, 0.8, 5); note(from.clone().add(V(0, 1.6, 0)), `+${Logic.CASH} Münzen`, 'gold');
     } else if (e.type === 'split') {
       burst(from.clone().add(V(0, 0.8, 0)), ['#ffffff', '#dfe8ef'], 14, 0.8); note(from.clone().add(V(0, 1.6, 0)), 'Getrennt!', 'gold');
     } else if (e.type === 'won') {
-      save.stars[cur] = Math.max(save.stars[cur] || 0, Logic.stars(s)); store();
+      if (zone === 1) Logic.collect(save, built, Date.now()); // neue Anlagen zählen erst ab jetzt
+      save.stars[cur] = Math.max(save.stars[cur] || 0, Logic.stars(s)); save.coins += Logic.coins(s); store();
       endIn = calm ? 1 : 2.5; const nb = cleared();
       if (nb > built) { built = nb; const g = gifts[built - 1]; g.drop = 0; g.wait = calm ? 0 : 0.8; paintWorld(); }
       audio.mood(0);
-    } else if (e.type === 'lost') { endIn = 1.1; audio.mood(0); }
+    } else if (e.type === 'lost') { save.coins += Logic.coins(s); store(); endIn = 1.1; audio.mood(0); }
   }
 }
 function hurt() { $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on'); }
 
 // ---- Welt je nach Fortschritt ----
-let world = 0;
 function paintWorld() {
+  syncTrucks();
   gifts.forEach((g, i) => { g.o.visible = i < built; if (g.h) g.h.userData.gone = i < built; });
 }
 function tintWorld(p) {
-  const top = mix('#c98a4b', '#1f9fe8', p), low = mix('#f6d9a0', '#d3f3ff', p), g = skyCv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  const y = zone === 1, top = mix(y ? '#74808c' : '#c98a4b', y ? '#2f8df0' : '#1f9fe8', p), low = mix(y ? '#cfcabb' : '#f6d9a0', y ? '#ffeccb' : '#d3f3ff', p), g = skyCv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
   gr.addColorStop(0, `#${top.getHexString()}`); gr.addColorStop(0.25, `#${top.getHexString()}`); gr.addColorStop(0.49, `#${low.getHexString()}`); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); skyTex.needsUpdate = true;
-  scene.fog.color.copy(low); ground.material.color.copy(mix('#a9794f', '#58c957', p));
-  hills.forEach((h, i) => h.material.color.copy(mix(i % 2 ? '#b98a5c' : '#c79868', i % 2 ? '#4fbf63' : '#7ad873', p)));
-  clouds.forEach((c) => c.material.color.copy(mix('#e6b98a', '#ffffff', p)));
+  scene.fog.color.copy(low); ground.material.color.copy(mix(y ? '#8d8478' : '#a9794f', y ? '#a9cf8a' : '#58c957', p));
+  hills.forEach((h, i) => h.material.color.copy(mix(y ? (i % 2 ? '#8b8a86' : '#9d9a92') : i % 2 ? '#b98a5c' : '#c79868', i % 2 ? '#4fbf63' : '#7ad873', p)));
+  clouds.forEach((c) => c.material.color.copy(mix(y ? '#a9aaa8' : '#e6b98a', '#ffffff', p)));
   green.scale.set(1, Math.max(0.001, Math.min(1, p * 1.5)), 1); green.visible = p > 0.04;
   people.forEach((m, i) => { m.visible = p > 0.22 + i * 0.18; });
+  people.forEach((m) => { if (y) m.visible = false; });
   sun.color.copy(mix('#ffd9a3', '#fff4e0', p));
 }
-let tinted = -1;
 
 // ---- Kamera ----
 const look = V(0, 0, 0), base = { p: V(0, 0, 0), l: V(0, 0, 0) }, park = { p: V(0, 0, 0), l: V(0, 0, 0) };
@@ -282,12 +321,12 @@ function resize() {
 let quality = 2, camK = 1;
 const wantP = V(0, 0, 0), wantL = V(0, 0, 0);
 function moveCamera(dt) {
-  if (mode === 'menu' || mode === 'intro') { wantP.copy(park.p); wantL.copy(park.l); if (!calm) wantP.x += Math.sin(t * 0.25) * 2.2; }
-  else if ((mode === 'end' || endIn > 0) && s?.status === 'won' && cur === LEVELS.length - 1) {
+  if (['menu', 'shop', 'intro'].includes(mode)) { wantP.copy(park.p); wantL.copy(park.l); if (!calm) wantP.x += Math.sin(t * 0.25) * 2.2; }
+  else if ((mode === 'end' || endIn > 0) && s?.status === 'won' && lastOf()) {
     // Finale: der ganze Park im Bild
     wantP.set(calm ? 0 : Math.sin(t * 0.4) * 3, 10, 14); wantL.set(0, -3.5, -12);
   } else if ((mode === 'end' || endIn > 0) && s?.status === 'won') {
-    const g = M.GIFTS[cur], y = GY + (g.y || 0); wantP.set(g.p[0] * 0.55 + (calm ? 0 : Math.sin(t * 0.4) * 1.2), y + 6, g.p[1] + 15.5); wantL.set(g.p[0] * 0.9, y - 2.2, g.p[1]);
+    const g = spot(), y = GY + (g.y || 0); wantP.set(g.p[0] * 0.55 + (calm ? 0 : Math.sin(t * 0.4) * 1.2), y + 6, g.p[1] + 15.5); wantL.set(g.p[0] * 0.9, y - 2.2, g.p[1]);
   } else { wantP.copy(base.p); wantL.copy(base.l); }
   const k = calm ? 1 : 1 - Math.exp(-dt * 3.6);
   camera.position.sub(shakeOff).lerp(wantP, k); look.lerp(wantL, k);
@@ -312,7 +351,7 @@ function update(dt) {
   }
   syncBelt();
   for (const b of Object.values(bins)) {
-    const st = s?.bins[b.m] || { count: 0, press: 0 }, cap = LEVELS[cur].cap, full = st.count >= cap;
+    const st = s?.bins[b.m] || { count: 0, press: 0, cap: LEVELS[cur].cap + save.up[b.m] }, cap = st.cap, full = st.count >= cap;
     label(b, st.count, cap);
     const k = st.press > 0 ? 1 - st.press / PRESS_TIME : 0, r = st.press > 0 ? (k < 0.22 ? (k / 0.22) ** 3 : k < 0.45 ? 1 : 1 - ((k - 0.45) / 0.55) ** 2) : 0;
     b.ram.visible = r > 0.001; b.ram.position.y = lerp(BH + 1.4, 1.12, r);
@@ -320,6 +359,7 @@ function update(dt) {
     b.glow.emissiveIntensity = full ? 0.45 + Math.sin(t * 12) * 0.35 : 0;
     b.hop = Math.max(0, b.hop - dt * 5); const w = calm ? 0 : b.hop;
     b.g.scale.set(1 + w * 0.05, 1 - w * 0.06 + (full && !calm ? Math.sin(t * 12) * 0.012 : 0), 1 + w * 0.05).multiplyScalar(b.size);
+    b.g.scale.y *= 1 + save.up[b.m] * 0.06; // ausgebaute Tonnen sind sichtbar höher
     b.g.rotation.z = full && !calm ? Math.sin(t * 34) * 0.012 : 0;
   }
   for (const f of [...fly]) {
@@ -347,11 +387,16 @@ function update(dt) {
       const was = g.drop; g.drop = Math.min(1, g.drop + dt * 1.3); const q = g.drop;
       const fall = q < 0.45 ? 1 - (q / 0.45) ** 2 : 0, wob = q < 0.45 ? 0 : Math.sin((q - 0.45) * 22) * (1 - q) * 0.45;
       g.o.position.y = g.y + fall * 9; g.o.scale.set(g.s * (1 + wob), g.s * (1 - wob), g.s * (1 + wob));
-      if (was < 0.45 && q >= 0.45) { audio.fx('land'); shake = calm ? 0 : 0.7; const p = V(M.GIFTS[i].p[0], g.y + 1.5, M.GIFTS[i].p[1] + 1); burst(p, ['#ffd02e', '#ff3f7a', '#2f86ea', '#23b567', '#ffffff'], 90, 1.5, 8); }
+      if (was < 0.45 && q >= 0.45) { audio.fx('land'); shake = calm ? 0 : 0.7; const p = V(g.o.position.x, g.y + 1.5, g.o.position.z + 1); burst(p, ['#ffd02e', '#ff3f7a', '#2f86ea', '#23b567', '#ffffff'], 90, 1.5, 8); }
     } else { g.o.position.y = g.y + (g.o.userData.float && !calm ? Math.sin(t * 0.9) * 0.35 : 0); g.o.scale.setScalar(g.s); }
     if (g.o.userData.spin && !calm) g.o.userData.spin.rotation.z -= dt * 1.4;
   });
   if (!calm) clouds.forEach((c, i) => { c.position.x += dt * (0.25 + i * 0.08); if (c.position.x > 32) c.position.x = -32; });
+  trucks.forEach((m, i) => { const w = 34, x = ((t * 2.6 + i * w / trucks.length) % w) - w / 2; m.position.set(x, GY + (calm ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.03), -5.1); });
+  { // Dampf aus den Schornsteinen fertiger Anlagen
+    const src = zone === 1 && !calm ? M.ZONES[1].filter((g, i) => g.smoke && i < built) : [];
+    smoke.forEach((m, i) => { const g = src[i % (src.length || 1)]; m.visible = !!g; if (!g) return; const q = (t * 0.28 + i * 0.137) % 1; m.position.set(g.p[0] + g.smoke[0] * g.s + q * 0.9, GY + g.smoke[1] * g.s + q * 2.4, g.p[1] + g.smoke[2] * g.s); m.scale.setScalar(0.5 + q * 1.5); m.material.opacity = 0.65 * (1 - q); });
+  }
   people.forEach((m, i) => { const w = t * (0.22 + i * 0.05) + i * 2, x = Math.sin(w) * 5.5; m.position.set(x, GY + (calm ? 0 : Math.abs(Math.sin(t * 6 + i)) * 0.1), -13.6 - i * 0.5 + Math.sin(w * 2) * 0.3); m.rotation.y = Math.cos(w) > 0 ? 1.57 : -1.57; });
   moveCamera(dt);
 }
@@ -369,32 +414,60 @@ function frame(now) {
 let hudKey = '';
 function hud() {
   const key = [cur, s.lives, s.score, s.done, s.combo].join(); if (key === hudKey) return; hudKey = key;
-  $('level').textContent = `Level ${cur + 1}`;
+  $('level').textContent = levelName(cur);
   $('lives').textContent = '♥'.repeat(s.lives) + '♡'.repeat(Logic.LIVES - s.lives); $('lives').setAttribute('aria-label', `${s.lives} Leben`);
   $('score').textContent = s.score; $('bar').firstElementChild.style.width = `${100 * s.done / s.total}%`;
   const x = Math.min(5, 1 + Math.floor(s.combo / 5)); $('combo').textContent = x > 1 ? `×${x}` : ''; $('combo').hidden = x < 2;
 }
-function show(title, text, go, { stars = -1, levels = false, menu = false } = {}) {
+function show(title, text, go, { stars = -1, levels = false, menu = false, shop = false, offer = false } = {}) {
   shownAt = performance.now(); $('hud').hidden = $('bar').hidden = true; $('card').hidden = false; $('card').scrollTop = 0;
   $('card').style.animation = 'none'; void $('card').offsetWidth; $('card').style.animation = '';
-  $('title').textContent = title; $('text').textContent = text; $('go').textContent = go; $('stars').hidden = stars < 0;
+  $('title').textContent = title; $('text').textContent = text; $('text').hidden = !text; $('go').textContent = go; $('stars').hidden = stars < 0;
   if (stars >= 0) { $('stars').setAttribute('aria-label', `${stars} von 3 Sternen`); $('stars').innerHTML = [0, 1, 2].map((i) => `<b class="${i < stars ? 'on' : ''}">★</b>`).join(''); }
-  $('menu').hidden = !menu; $('levels').hidden = !levels;
-  if (levels) { const open = cleared(); $('levels').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" ${i > open ? 'disabled' : ''} ${i === cur ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}, ${save.stars[i] || 0} Sterne">${i + 1}<small>${'★'.repeat(save.stars[i] || 0) || '·'}</small></button>`).join(''); }
+  $('menu').hidden = !menu; $('levels').hidden = !levels; $('shop').hidden = !shop; $('upgrade').hidden = !offer; $('sound').hidden = shop;
+  $('coins').hidden = !(shop || offer); money();
+  $('worlds').hidden = !levels; for (const b of $('worlds').children) { const z = +b.dataset.z; b.disabled = !unlocked(z); b.setAttribute('aria-pressed', z === zone); }
+  $('worlds').lastElementChild.lastElementChild.textContent = unlocked(1) ? 'Recyclinghof' : 'nach Level 3';
+  $('collect').hidden = true;
+  if (levels) { const open = cleared(); $('levels').innerHTML = LEVELS.slice(0, 10).map((_, k) => [k + zone * 10, k]).map(([i, k]) => `<button data-i="${i}" ${k > open ? 'disabled' : ''} ${i === cur ? 'aria-current="true"' : ''} aria-label="${levelName(i)}, ${save.stars[i] || 0} Sterne">${k + 1}<small>${'★'.repeat(save.stars[i] || 0) || '·'}</small></button>`).join(''); }
+}
+const num = (n) => Math.floor(n).toLocaleString('de-DE');
+const firmDone = () => cleared(1);
+function money() {
+  const rate = Logic.income(save, firmDone()), got = Logic.pending(save, firmDone(), Date.now());
+  $('coins').textContent = `${num(save.coins)} Münzen${rate ? ` · +${num(rate)} pro Minute` : ''}`;
+  $('collect').hidden = !['menu', 'shop'].includes(mode) || got < 1; $('collect').textContent = `${num(got)} Münzen abholen`;
+}
+setInterval(() => { if (mode === 'menu' || mode === 'shop') money(); }, 1000);
+function openShop(focus) {
+  mode = 'shop';
+  const keep = $('card').scrollTop, done = firmDone();
+  show('Dein Betrieb', done ? '' : 'Anlagen, LKW und Manager bekommst du in Welt 2.', 'Fertig', { shop: true }); money();
+  const row = (key, color, name, info, price, lock) => `<li><i style="background:${color}"></i><span>${name}<small>${info}</small></span><button data-m="${key}" ${lock || !price || save.coins < price ? 'disabled' : ''} aria-label="${name}: ${lock || (price ? `kaufen für ${price} Münzen` : 'fertig')}">${lock || (price ? `${num(price)} Münzen` : key.startsWith('manager') ? 'Eingestellt' : 'Voll')}</button></li>`;
+  const firm = !done ? '' : `<li class="head">Anlagen</li>${Logic.PLANTS.map((p) => { const n = Logic.plantLevel(save, p, done); return row(`plant:${p.id}`, { paper: '#2f86ea', glass: '#23b567', metal: '#7d8da0', plastic: '#ffbf1f', solar: '#1c4fa8' }[p.id], p.name, n ? `Stufe ${n}, ${p.income * n} pro Minute` : `${p.income} pro Minute`, Logic.plantPrice(save, p), n ? '' : `Level 2-${p.level}`); }).join('')}
+    <li class="head">LKW</li>${row('truck:', '#ff8f1c', `${Logic.trucks(save, done)} von 5 LKW`, 'Jeder weitere bringt 25 % mehr', Logic.TRUCKS[1 + save.trucks] || 0)}
+    <li class="head">Manager</li>${Logic.MANAGERS.map((m) => row(`manager:${m.id}`, '#a35bff', m.name, m.job, save.managers[m.id] ? 0 : m.price, done < 2 ? 'Level 2-2' : '')).join('')}`;
+  $('shop').innerHTML = firm + '<li class="head">Größere Tonnen</li>' + Object.entries(M.MATS).map(([m, c]) => {
+    const n = save.up[m], price = Logic.PRICES[n];
+    return `<li><i style="background:${c.c}"></i><span>${c.name}<small>${n ? `+${n} ${n > 1 ? 'Plätze' : 'Platz'}` : 'Standard'}</small></span><button data-m="bin:${m}" ${!price || save.coins < price ? 'disabled' : ''} aria-label="${c.name} ausbauen${price ? `, ${price} Münzen` : ', voll ausgebaut'}">${price ? `${num(price)} Münzen` : 'Voll'}</button></li>`;
+  }).join('');
+  if (focus) $('card').scrollTop = keep;
+  if (focus) ($('shop').querySelector(`[data-m="${focus}"]:not(:disabled)`) || $('go')).focus({ preventScroll: true });
 }
 function clearFx() { for (const f of fly) scene.remove(f.o); fly = []; endIn = hold = 0; $('notes').textContent = ''; for (const g of gifts) { g.drop = 1; g.wait = 0; } paintWorld(); }
 function toMenu() {
-  mode = 'menu'; s = null; built = cleared(); cur = Math.min(built, LEVELS.length - 1); clearFx(); setBins(); audio.mood(0);
-  show('Recycling-Chaos', built === LEVELS.length ? 'Dein Park ist fertig. Hol dir überall drei Sterne!' : 'Sortieren, zerquetschen, Park bauen.', `Level ${cur + 1} spielen`, { levels: true });
+  mode = 'menu'; s = null; built = cleared(); cur = zone * 10 + Math.min(built, 9); clearFx(); setBins(); audio.mood(0);
+  show('Recycling-Chaos', save.stars.length ? '' : 'Sortieren, zerquetschen, Park bauen.', `${levelName(cur)} spielen`, { levels: true, offer: true });
 }
-function intro(i) { cur = i; mode = 'intro'; s = null; built = cleared(); clearFx(); setBins(); audio.mood(0); show(`Level ${i + 1}: ${LEVELS[i].gift}`, LEVELS[i].tip, 'Los', { menu: true }); }
-function start() { clearFx(); setBins(); hudKey = ''; turbo = false; s = Logic.createGame(cur); hold = calm ? 0 : 0.7; resume(); }
+function intro(i) { cur = i; mode = 'intro'; s = null; built = cleared(); clearFx(); setBins(); audio.mood(0); show(`${levelName(i)}: ${LEVELS[i].gift}`, LEVELS[i].tip, 'Los', { menu: true }); }
+function start() { clearFx(); setBins(); hudKey = ''; turbo = false; s = Logic.createGame(cur, Math.random, save.up, save.managers); hold = calm ? 0 : 0.7; resume(); }
 function resume() { mode = 'play'; $('card').hidden = true; $('hud').hidden = $('bar').hidden = false; hud(); audio.wake(); }
 function pause() { if (mode !== 'play' || s.status !== 'play') return; mode = 'pause'; audio.mood(0); show('Pause', LEVELS[cur].tip, 'Weiter', { menu: true }); }
+const perk = (lv) => { const p = zone === 1 && Logic.PLANTS.find((q) => q.name === lv.gift); return p ? `Verdient ${p.income} Münzen pro Minute.` : lv.perk; };
 function finish() {
-  const lv = LEVELS[cur], n = Logic.stars(s), end = cur === LEVELS.length - 1; mode = 'end';
-  if (!n) return show('Zu viel Chaos!', `Du hast ${s.done} von ${s.total} Teilen geschafft. Gleich noch mal?`, 'Noch mal', { menu: true });
-  show(end ? 'Der Park ist fertig!' : `Gebaut: ${lv.gift}`, `Hergestellt aus ${lv.from}. ${s.score} Punkte, längste Serie ${s.bestCombo}.`, end ? 'Zum Park' : 'Weiter', { stars: n, menu: !end });
+  const lv = LEVELS[cur], n = Logic.stars(s), end = lastOf(); mode = 'end';
+  if (!n) return show('Zu viel Chaos!', `Du hast ${s.done} von ${s.total} Teilen geschafft und ${Logic.coins(s)} Münzen verdient. Gleich noch mal?`, 'Noch mal', { menu: true, offer: true });
+  show(end ? (zone ? 'Dein Hof ist fertig!' : 'Der Park ist fertig!') : `Gebaut: ${lv.gift}`, `Hergestellt aus ${lv.from}. ${s.score} Punkte, +${Logic.coins(s)} Münzen.${perk(lv) ? ` ${perk(lv)}` : ''}`, end ? (zone ? 'Zum Hof' : 'Zum Park') : 'Weiter', { stars: n, menu: !end, offer: true });
 }
 
 // ---- Eingabe ----
@@ -402,10 +475,15 @@ function finish() {
 $('card').addEventListener('click', (e) => { if (['end', 'pause'].includes(mode) && performance.now() - shownAt < 450) e.stopPropagation(); }, true);
 $('go').onclick = () => {
   audio.wake(); audio.fx('tap');
-  if (mode === 'menu') intro(cur); else if (mode === 'intro') start();
+  if (mode === 'menu') intro(cur); else if (mode === 'shop') toMenu(); else if (mode === 'intro') start();
   else if (mode === 'pause') { resume(); hold = 1; note(V(0, 2.4, 0), 'Bereit?', 'big'); }
-  else if (mode === 'end') { if (s.status === 'lost') start(); else if (cur === LEVELS.length - 1) toMenu(); else intro(cur + 1); }
+  else if (mode === 'end') { if (s.status === 'lost') start(); else if (lastOf()) toMenu(); else intro(cur + 1); }
 };
+$('worlds').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.disabled || +b.dataset.z === zone) return; audio.wake(); audio.fx('tap'); enterZone(+b.dataset.z); store(); toMenu(); };
+$('collect').onclick = () => { if (Logic.collect(save, firmDone(), Date.now())) { store(); audio.wake(); audio.fx('cash'); burst(V(0, 2, -4), ['#ffd02e', '#ffbf1f', '#ffffff'], 50, 1.4, 8); } if (mode === 'shop') openShop('x'); else money(); };
+$('upgrade').onclick = () => { audio.wake(); audio.fx('tap'); clearFx(); s = null; setBins(); openShop(); };
+$('shop').onclick = (e) => { const m = e.target.closest('button')?.dataset.m; if (!m) return; const [type, id] = m.split(':');
+  if (type === 'bin' ? Logic.buy(save, id) : Logic.buyBiz(save, firmDone(), type, id, Date.now())) { store(); syncTrucks(); audio.wake(); audio.fx('land'); openShop(m); } };
 $('menu').onclick = toMenu; $('pause').onclick = pause;
 $('levels').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { audio.wake(); audio.fx('tap'); intro(+b.dataset.i); } };
 const soundLabel = () => { $('sound').textContent = save.sound ? 'Ton an' : 'Ton aus'; $('sound').setAttribute('aria-pressed', save.sound); };
@@ -433,9 +511,10 @@ let fontsReady = false; document.fonts?.load('400 40px "Lilita One"').then(() =>
 
 // Beim Neuladen durch eine neue Version geht das laufende Level nicht verloren
 function boot(d) {
-  if (d?.save) save = d.save; soundLabel(); audio.enable(save.sound);
-  resize(); $('load').remove();
-  if (d?.s && LEVELS[d.cur] && d.s.status === 'play' && d.s.size) {
+  if (d?.save) save = tidy(d.save); soundLabel(); audio.enable(save.sound);
+  if (d?.s && LEVELS[d.cur]) save.zone = d.cur >= 10 ? 1 : 0;
+  enterZone(unlocked(save.zone) ? save.zone : 0); resize(); $('load').remove();
+  if (d?.s && LEVELS[d.cur] && d.s.status === 'play' && d.s.auto && Object.values(d.s.bins).every((b) => b.cap)) {
     cur = d.cur; built = cleared(); clearFx(); setBins(); s = { ...d.s, events: [] };
     const KIND = { plastic: 'bottle', metal: 'can', paper: 'news', glass: 'wine' };
     for (const m in s.bins) for (let j = 0; j < s.bins[m].count; j++) drop(bins[m], KIND[m], j);

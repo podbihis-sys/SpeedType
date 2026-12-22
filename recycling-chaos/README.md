@@ -1,6 +1,6 @@
 # Recycling-Chaos
 
-Spielbarer 3D-Prototyp mit 10 Leveln, ohne Werbung. In diesem Ordner `python3 -m http.server` starten und
+Spielbarer 3D-Prototyp mit zwei Welten und 20 Leveln, ohne Werbung. In diesem Ordner `python3 -m http.server` starten und
 http://localhost:8000 öffnen (die 3D-Engine Three.js kommt aus dem Netz).
 
 - `LEAN_CANVAS.md`: Geschäftsidee auf einer Seite

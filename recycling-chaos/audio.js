@@ -125,6 +125,7 @@ export function createAudio() {
     hazard() { play('air', { vol: 0.4 }); play('metal2', { vol: 0.5, at: 0.25 }); mallet(79, ac.currentTime + 0.2, 0.2, fx); mallet(86, ac.currentTime + 0.28, 0.2, fx); },
     split() { play('plastic1', { vol: 0.8 }); play('metal1', { vol: 0.35, at: 0.04, rate: 1.5 }); mallet(81, ac.currentTime + 0.05, 0.18, fx); },
     turbo() { [72, 76, 79, 84].forEach((n, i) => mallet(n, ac.currentTime + i * 0.06, 0.16, fx, 0.3)); play('air', { vol: 0.4, rate: 0.8 }); },
+    cash() { play('bell', { vol: 0.35, rate: 1.5 }); [88, 91, 96].forEach((n, i) => mallet(n, ac.currentTime + i * 0.05, 0.13, fx, 0.25)); },
     won() { [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => mallet(n, ac.currentTime + 0.1 + i * 0.085, 0.28, fx, 0.9)); play('bell', { vol: 0.35, at: 0.75 }); },
     land() { play('slam', { vol: 0.7, rate: 0.7 }); play('bell', { vol: 0.3, at: 0.05, rate: 1.2 }); },
     lost() { [67, 64, 60, 55].forEach((n, i) => mallet(n, ac.currentTime + i * 0.16, 0.26, fx, 0.6)); },

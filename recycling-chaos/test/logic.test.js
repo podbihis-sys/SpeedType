@@ -4,8 +4,8 @@ const L = require('../logic.js');
 
 const rngFrom = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
-function play(index, seed, delay, choose) {
-  const s = L.createGame(index, rngFrom(seed));
+function play(index, seed, delay, choose, up) {
+  const s = L.createGame(index, rngFrom(seed), up);
   let cool = 0;
   for (let t = 0; t < 200 && s.status === 'play'; t += 0.02) {
     L.step(s, 0.02);
@@ -16,8 +16,7 @@ function play(index, seed, delay, choose) {
 }
 
 function careful(s) {
-  const cap = L.LEVELS[s.index].cap;
-  const full = Object.keys(s.bins).find((m) => s.bins[m].count >= cap && !s.bins[m].press);
+  const full = Object.keys(s.bins).find((m) => s.bins[m].count >= s.bins[m].cap && !s.bins[m].press);
   if (full) return L.tapBin(s, full), true;
   const it = L.front(s);
   if (!it || it.x < 0.05) return false;
@@ -110,4 +109,77 @@ test('das Band wird im Lauf des Levels schneller', () => {
     L.step(s, 0.01);
     assert.ok(start < 1.05 && s.speed >= 1.3, `Level ${i + 1}: ${start} -> ${s.speed}`);
   }
+});
+
+test('Ausbau: kostet Münzen, hat ein Ende und macht die Tonne größer', () => {
+  const w = { coins: 360, up: {} };
+  assert.ok(L.buy(w, 'glass'));
+  assert.ok(L.buy(w, 'glass'));
+  assert.deepEqual(w, { coins: 10, up: { glass: 2 } });
+  assert.equal(L.buy(w, 'paper'), false); // zu wenig Münzen
+  w.coins = 9999;
+  assert.ok(L.buy(w, 'glass'));
+  assert.equal(L.buy(w, 'glass'), false); // voll ausgebaut
+  const s = L.createGame(3, Math.random, w.up);
+  assert.equal(s.bins.glass.cap, L.LEVELS[3].cap + 3);
+  assert.equal(s.bins.paper.cap, L.LEVELS[3].cap);
+});
+
+test('voll ausgebaut wird seltener gepresst und bleibt schaffbar', () => {
+  const up = { plastic: 3, metal: 3, paper: 3, glass: 3 };
+  for (let seed = 1; seed <= 20; seed++) {
+    const a = play(9, seed, 0.42, careful), b = play(9, seed, 0.42, careful, up);
+    assert.equal(b.status, 'won');
+    assert.ok(b.cubes < a.cubes);
+  }
+});
+
+const firm = (o) => ({ coins: 0, up: {}, plants: {}, trucks: 0, managers: {}, since: 0, ...o });
+
+test('Betrieb verdient über die Zeit, aber nicht unbegrenzt', () => {
+  const w = firm(), min = 60000;
+  assert.equal(L.pending(w, 2, 60 * min), 0); // noch keine Anlage
+  assert.equal(L.pending(w, 3, 10 * min), 60);
+  assert.equal(L.pending(w, 3, 9999 * min), 720); // Lager nach 2 Stunden voll
+  assert.equal(L.pending(firm({ managers: { night: true } }), 3, 9999 * min), 2880);
+  assert.equal(L.pending(firm({ since: 5 * min }), 3, 0), 0); // Uhr zurückgestellt
+  assert.equal(L.collect(w, 3, 10 * min), 60);
+  assert.equal(L.collect(w, 3, 10 * min), 0);
+  assert.equal(w.coins, 60);
+});
+
+test('Käufe im Betrieb: freigeschaltet, bezahlbar und mit Obergrenze', () => {
+  const w = firm({ coins: 1e6 });
+  assert.equal(L.buyBiz(w, 1, 'manager', 'press', 0), false); // erst mit Büro
+  assert.equal(L.buyBiz(w, 2, 'plant', 'paper', 0), false); // noch nicht gebaut
+  assert.equal(L.buyBiz(firm(), 10, 'truck', '', 0), false); // kein Geld
+  assert.ok(L.buyBiz(w, 2, 'manager', 'press', 0));
+  assert.equal(L.buyBiz(w, 2, 'manager', 'press', 0), false);
+  let n = 0;
+  while (L.buyBiz(w, 10, 'plant', 'paper', 0)) n++;
+  assert.equal(n, L.PLANT_MAX - 1);
+  n = 0;
+  while (L.buyBiz(w, 10, 'truck', '', 0)) n++;
+  assert.equal(L.trucks(w, 10), 5);
+});
+
+test('Manager pressen und sichern selbst', () => {
+  const s = L.createGame(14, rngFrom(2), {}, { press: true, safety: true });
+  s.bins.metal.count = s.bins.metal.cap;
+  put(s, 'battery', 0.39);
+  for (let i = 0; i < 40; i++) L.step(s, 0.02);
+  assert.equal(s.cubes, 1);
+  assert.ok(!s.belt.some((i) => i.kind === 'battery'));
+  assert.equal(s.lives, 3);
+});
+
+test('Geldsack: antippen bringt Münzen, verpassen kostet nichts', () => {
+  const s = L.createGame(12);
+  const a = put(s, 'cash', 0.9), can = put(s, 'can', 0.2);
+  assert.equal(L.front(s), can);
+  L.tapItem(s, a.id);
+  assert.equal(s.cash, L.CASH);
+  put(s, 'cash', 0.999);
+  L.step(s, 0.05);
+  assert.equal(s.lives, 3);
 });
