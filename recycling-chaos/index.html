@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Recycling-Chaos</title>
-<meta name="claude:search" content="Spielbarer 3D-Prototyp eines Sortierspiels mit zwei Welten und zwanzig Leveln. Müll fährt über ein Fließband, das immer schneller wird. Man tippt auf die passende Tonne und zerquetscht volle Tonnen in der Presse. Jedes Level verwandelt eine Müllhalde weiter in einen bunten Park, in Welt 2 in einen Recyclinghof mit Anlagen, LKW und Managern, die Spielgeld verdienen. Auf einem großen Gelände baut man zwölf Hallen in fünf Stufen. Recycling game, trash sorting, conveyor belt puzzle.">
+<meta name="claude:search" content="Spielbarer 3D-Prototyp eines Idle-Spiels über Recycling. Man baut auf einem großen Gelände zwölf Hallen, die Münzen verdienen, kauft Automaten, LKW und Land und verschönert einen Park. Hallen und Parkteile ändern ab bestimmten Stufen ihr Aussehen. In Sonderschichten sortiert man Müll am Fließband. Werbung und Käufe sind nur Testbetrieb. Idle tycoon game, recycling factory, trash sorting.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -24,32 +24,39 @@
     <button id="pause" aria-label="Pause"><i></i><i></i></button>
   </header>
   <div id="bar" hidden><b></b></div>
-  <section id="site" aria-label="Dein Gelände" hidden>
-    <div id="sitebar"><button id="leave" aria-label="Zurück zum Menü"><i></i></button><p><b id="cash"></b> Münzen<small id="rate"></small></p><button id="team">LKW &amp; Team</button></div>
-    <div id="plot"><h2 id="plotname"></h2><p id="plotinfo" aria-live="polite"></p><button id="build" class="main" hidden></button><button id="fetch"></button></div>
+  <button id="auto" hidden></button>
+  <section id="site" aria-label="Dein Hof" hidden>
+    <div id="sitebar"><p id="purse"><i class="coin"></i><span><b id="cash"></b><small id="rate"></small></span><button id="plus" aria-label="Münz-Shop">+</button></p><button id="mute" aria-label="Ton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
+    <div id="goals"><button id="quest"><span id="questtext"></span><b id="questnum"></b><i><u id="questbar"></u></i></button><button id="boost"><b>×2</b><small id="boosttime"></small></button></div>
+    <div id="dock">
+      <div id="plot" hidden><button id="shut" aria-label="Schließen">×</button><h2><span id="plotname"></span> <small id="plotlv"></small></h2><div id="meter"><i></i></div><p id="plotinfo"></p>
+        <div id="buys"><button id="build"><span></span><b></b></button><button id="many" aria-label="Kaufmenge"></button><button id="robot" hidden><span>Automat</span><b></b></button></div></div>
+      <nav id="tabs"><button id="tabhalls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V10l6 4v-4l6 4V5h6v16z"/></svg>Hallen</button><button id="tabteam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M6 6h12v9H6zM9 10h.01M15 10h.01M9 13h6M4 9v4M20 9v4M8 15v5M16 15v5"/></svg>Automaten</button><button id="tabpark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 3a5 5 0 0 0-4 8 4 4 0 0 0 4 4 4 4 0 0 0 4-4 5 5 0 0 0-4-8z"/></svg>Park</button><button id="tabshift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.5 13h-11zM3 5h18M9 5V3h6v2M10 12v5M14 12v5"/></svg>Schicht</button><button id="tabshop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM4 9l2-5h12l2 5M9 13a3 3 0 0 0 6 0"/></svg>Shop</button></nav>
+    </div>
+    <section id="sheet" role="dialog" aria-labelledby="sheetname" hidden><header><h2 id="sheetname"></h2><button id="sheetshut" aria-label="Schließen">×</button></header><ul id="list"></ul></section>
   </section>
   <section id="card" aria-live="polite" hidden>
     <h1 id="title">Recycling-Chaos</h1>
     <p id="stars" role="img" hidden></p>
     <p id="text"></p>
-    <p id="coins" hidden></p>
-    <ul id="shop" aria-label="Tonnen ausbauen" hidden></ul>
-    <button id="collect" hidden></button>
+    <button id="double" hidden>Münzen ×2 (Werbung)</button>
     <div id="worlds" role="group" aria-label="Welt wählen"><button data-z="0">Welt 1<small>Park</small></button><button data-z="1">Welt 2<small>Recyclinghof</small></button></div>
     <nav id="levels" aria-label="Level wählen"></nav>
     <div id="actions">
       <button id="go" class="main">Spielen</button>
-      <button id="upgrade" hidden>Betrieb</button>
+      <button id="upgrade" hidden>Zum Hof</button>
       <button id="menu" hidden>Levelauswahl</button>
       <button id="sound" aria-pressed="true">Ton an</button>
     </div>
   </section>
+  <section id="box" role="alertdialog" aria-labelledby="boxname" hidden><div><h2 id="boxname"></h2><p id="boxtext"></p><button id="yes" class="main"></button><button id="no"></button></div></section>
 </main>
 <script>
   // Meldung, falls das Gerät kein 3D kann oder die Engine nicht lädt
   addEventListener('error', (e) => { const l = document.getElementById('load'); if (l) l.textContent = 'Das Spiel konnte nicht starten. Bitte lade die Seite neu oder nimm einen aktuellen Browser.'; }, true);
 </script>
 <script src="logic.js"></script>
+<script src="idle.js"></script>
 <script type="module" src="game.js"></script>
 </body>
 </html>

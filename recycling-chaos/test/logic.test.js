@@ -134,35 +134,6 @@ test('voll ausgebaut wird seltener gepresst und bleibt schaffbar', () => {
   }
 });
 
-const firm = (o) => ({ coins: 0, up: {}, plants: {}, trucks: 0, managers: {}, halls: {}, land: 0, since: 0, ...o });
-
-test('Betrieb verdient über die Zeit, aber nicht unbegrenzt', () => {
-  const w = firm(), min = 60000;
-  assert.equal(L.pending(w, 2, 60 * min), 0); // noch keine Anlage
-  assert.equal(L.pending(w, 3, 10 * min), 60);
-  assert.equal(L.pending(w, 3, 9999 * min), 720); // Lager nach 2 Stunden voll
-  assert.equal(L.pending(firm({ managers: { night: true } }), 3, 9999 * min), 2880);
-  assert.equal(L.pending(firm({ since: 5 * min }), 3, 0), 0); // Uhr zurückgestellt
-  assert.equal(L.collect(w, 3, 10 * min), 60);
-  assert.equal(L.collect(w, 3, 10 * min), 0);
-  assert.equal(w.coins, 60);
-});
-
-test('Käufe im Betrieb: freigeschaltet, bezahlbar und mit Obergrenze', () => {
-  const w = firm({ coins: 1e6 });
-  assert.equal(L.buyBiz(w, 1, 'manager', 'press', 0), false); // erst mit Büro
-  assert.equal(L.buyBiz(w, 2, 'plant', 'paper', 0), false); // noch nicht gebaut
-  assert.equal(L.buyBiz(firm(), 10, 'truck', '', 0), false); // kein Geld
-  assert.ok(L.buyBiz(w, 2, 'manager', 'press', 0));
-  assert.equal(L.buyBiz(w, 2, 'manager', 'press', 0), false);
-  let n = 0;
-  while (L.buyBiz(w, 10, 'plant', 'paper', 0)) n++;
-  assert.equal(n, L.PLANT_MAX - 1);
-  n = 0;
-  while (L.buyBiz(w, 10, 'truck', '', 0)) n++;
-  assert.equal(L.trucks(w, 10), 5);
-});
-
 test('Manager pressen und sichern selbst', () => {
   const s = L.createGame(14, rngFrom(2), {}, { press: true, safety: true });
   s.bins.metal.count = s.bins.metal.cap;
@@ -184,22 +155,9 @@ test('Geldsack: antippen bringt Münzen, verpassen kostet nichts', () => {
   assert.equal(s.lives, 3);
 });
 
-test('Hallen: nur auf eigenem Land, werden teurer, wirken auf Verdienst und Sammelzeit', () => {
-  const w = firm({ coins: 1e9 });
-  assert.equal(L.buyBiz(w, 0, 'hall', 'sort', 0), false); // Gelände noch zu
-  assert.ok(L.buyBiz(w, 1, 'hall', 'sort', 0));
-  assert.equal(L.income(w, 1), 8);
-  assert.equal(L.buyBiz(w, 1, 'hall', 'shred', 0), false); // Land fehlt
-  assert.ok(L.buyBiz(w, 1, 'land', '', 0));
-  assert.ok(L.buyBiz(w, 1, 'hall', 'shred', 0));
-  assert.equal(L.income(w, 1), 28);
-  assert.ok(L.buyBiz(w, 1, 'hall', 'depot', 0));
-  assert.ok(Math.abs(L.income(w, 1) - 28 * 1.05) < 1e-9);
-  assert.ok(L.buyBiz(w, 1, 'hall', 'rack', 0));
-  assert.equal(L.storeMinutes(w, 1), 180);
-  let last = 0, n = 0;
-  for (;;) { const p = L.hallPrice(w, L.HALLS[0]); if (!L.buyBiz(w, 1, 'hall', 'sort', 0)) break; assert.ok(p > last); last = p; n++; }
-  assert.equal(n, L.HALL_MAX - 1);
-  assert.ok(L.buyBiz(w, 1, 'land', '', 0));
-  assert.equal(L.buyBiz(w, 1, 'land', '', 0), false);
+test('Sortier-Automat: jede Stufe hilft, die letzte schafft alle Level allein', () => {
+  const run = (index, seed, robot) => { const s = L.createGame(index, rngFrom(seed), {}, {}, robot); for (let i = 0; i < 9000 && s.status === 'play'; i++) L.step(s, 1 / 60); return s; };
+  for (let index = 0; index < 20; index++) for (let seed = 1; seed <= 5; seed++) assert.equal(run(index, seed, 5).status, 'won', `Level ${index + 1}`);
+  assert.equal(run(0, 1, 1).status, 'won');
+  assert.equal(run(19, 1, 1).status, 'lost');
 });

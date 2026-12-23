@@ -26,16 +26,16 @@
     { n: 30, travel: 4.9, gap: 0.95, ramp: 0.34, cap: 5, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, battery: 4, gift: 'Kiosk', from: 'Karton', tip: 'Fast geschafft. Ruhig bleiben.' },
     { n: 36, travel: 4.6, gap: 0.9, ramp: 0.3, cap: 5, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 5, battery: 5, gift: 'Heißluftballon', from: 'Plastiktüten', tip: 'Das große Finale.' },
     // Welt 2: Recyclinghof
-    { n: 22, travel: 5.5, gap: 1.08, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 0, yogurt: 0, gift: 'Müll-LKW', from: 'Altmetall', tip: 'Willkommen auf dem Recyclinghof! Hier verdient dein Betrieb Geld.', perk: 'Dein erster LKW fährt und dein Gelände ist offen. Bau dort Hallen!' },
-    { n: 24, travel: 5.4, gap: 1.06, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 2, yogurt: 0, gift: 'Büro', from: 'Karton', tip: 'Mit dem Büro kannst du Manager einstellen.', perk: 'Jetzt kannst du Manager einstellen.' },
-    { n: 26, travel: 5.3, gap: 1.04, ramp: 0.38, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 2, yogurt: 2, gift: 'Papierfabrik', from: 'Altpapier', tip: 'Die erste Anlage. Sie verdient auch, wenn du nicht spielst.' },
-    { n: 26, travel: 5.2, gap: 1.02, ramp: 0.38, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, yogurt: 2, gift: 'Glashütte', from: 'Altglas', tip: 'Mehr Anlagen, mehr Geld.' },
-    { n: 28, travel: 5.1, gap: 1.0, ramp: 0.36, cap: 5, cash: 3, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, yogurt: 3, gift: 'Metallschmelze', from: 'Schrott', tip: 'Ein Manager kann volle Tonnen für dich pressen.' },
+    { n: 22, travel: 5.5, gap: 1.08, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 0, yogurt: 0, gift: 'Müll-LKW', from: 'Altmetall', tip: 'Willkommen auf dem Hof! Hier läuft das Band schneller.' },
+    { n: 24, travel: 5.4, gap: 1.06, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 2, yogurt: 0, gift: 'Büro', from: 'Karton', tip: 'Batterien sind wieder dabei. Tippe sie direkt an.' },
+    { n: 26, travel: 5.3, gap: 1.04, ramp: 0.38, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 2, yogurt: 2, gift: 'Papierfabrik', from: 'Altpapier', tip: 'Batterien und Becher im Wechsel.' },
+    { n: 26, travel: 5.2, gap: 1.02, ramp: 0.38, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, yogurt: 2, gift: 'Glashütte', from: 'Altglas', tip: 'Mehr Batterien. Schau zweimal hin.' },
+    { n: 28, travel: 5.1, gap: 1.0, ramp: 0.36, cap: 5, cash: 3, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, yogurt: 3, gift: 'Metallschmelze', from: 'Schrott', tip: 'Viele Becher. Erst trennen, dann sortieren.' },
     { n: 30, travel: 5.0, gap: 0.98, ramp: 0.36, cap: 5, cash: 3, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 4, yogurt: 3, gift: 'Kunststoffwerk', from: 'Plastikflaschen', tip: 'Achte auf das Tempo in der zweiten Hälfte.' },
     { n: 30, travel: 4.9, gap: 0.96, ramp: 0.35, cap: 5, cash: 3, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 4, yogurt: 4, gift: 'Solaranlage', from: 'Glas und Metall', tip: 'Größere Tonnen helfen jetzt spürbar.' },
-    { n: 32, travel: 4.8, gap: 0.94, ramp: 0.34, cap: 5, cash: 3, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 5, yogurt: 4, gift: 'Verladekran', from: 'Stahlschrott', tip: 'Viele Sonderteile. Ruhig bleiben.', perk: 'Dein Betrieb verdient jetzt 20 % mehr.' },
-    { n: 34, travel: 4.7, gap: 0.92, ramp: 0.33, cap: 5, cash: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 5, yogurt: 5, gift: 'Lagerhalle', from: 'Wellblech', tip: 'Fast am Ziel.', perk: 'Dein Betrieb sammelt eine Stunde länger Geld.' },
-    { n: 38, travel: 4.5, gap: 0.9, ramp: 0.32, cap: 5, cash: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 5, yogurt: 5, gift: 'Firmenzentrale', from: 'allem, was du gesammelt hast', tip: 'Das Finale von Welt 2.', perk: 'Dein Betrieb verdient jetzt 50 % mehr.' },
+    { n: 32, travel: 4.8, gap: 0.94, ramp: 0.34, cap: 5, cash: 3, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 5, yogurt: 4, gift: 'Verladekran', from: 'Stahlschrott', tip: 'Viele Sonderteile. Ruhig bleiben.' },
+    { n: 34, travel: 4.7, gap: 0.92, ramp: 0.33, cap: 5, cash: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 5, yogurt: 5, gift: 'Lagerhalle', from: 'Wellblech', tip: 'Fast am Ziel.' },
+    { n: 38, travel: 4.5, gap: 0.9, ramp: 0.32, cap: 5, cash: 4, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 5, yogurt: 5, gift: 'Firmenzentrale', from: 'allem, was du gesammelt hast', tip: 'Das Finale von Welt 2.' },
   ];
 
   // Ausbau: jede Stufe gibt einer Tonne einen Platz mehr
@@ -53,86 +53,10 @@
   // Sieg: ein Zehntel der Punkte, Niederlage: die Hälfte davon
   const coins = (s) => Math.round(s.score / (s.status === 'won' ? 10 : 20)) + s.cash;
 
-  // ---- Betrieb (Welt 2) ----
-  // level: ab so vielen geschafften Leveln in Welt 2 steht die Anlage, income: Münzen je Minute und Stufe
-  const PLANTS = [
-    { id: 'paper', name: 'Papierfabrik', level: 3, income: 6, price: 200 },
-    { id: 'glass', name: 'Glashütte', level: 4, income: 8, price: 260 },
-    { id: 'metal', name: 'Metallschmelze', level: 5, income: 10, price: 320 },
-    { id: 'plastic', name: 'Kunststoffwerk', level: 6, income: 12, price: 400 },
-    { id: 'solar', name: 'Solaranlage', level: 7, income: 15, price: 500 },
-  ];
-  const PLANT_MAX = 5;
-  const TRUCKS = [0, 300, 600, 1200, 2400]; // Preis des 1. bis 5. LKW, der erste kommt mit dem Level
-  const MANAGERS = [
-    { id: 'press', name: 'Pia Press', job: 'Presst volle Tonnen automatisch', price: 600 },
-    { id: 'safety', name: 'Willi Wachsam', job: 'Kümmert sich um Batterien und Becher', price: 900 },
-    { id: 'night', name: 'Nora Nacht', job: 'Der Betrieb sammelt 8 statt 2 Stunden', price: 400 },
-  ];
-  // ---- Gelände: Hallen auf 12 Bauplätzen, je 4 pro Grundstück ----
-  // income: Münzen je Minute und Stufe, boost: Aufschlag auf alles je Stufe, hours: längere Sammelzeit je Stufe
-  const HALLS = [
-    { id: 'sort', name: 'Sortierhalle', price: 250, income: 8 },
-    { id: 'press', name: 'Presshalle', price: 500, income: 12 },
-    { id: 'rack', name: 'Hochregallager', price: 900, hours: 1 },
-    { id: 'depot', name: 'LKW-Depot', price: 1500, boost: 0.05 },
-    { id: 'shred', name: 'Schredderhalle', price: 9000, income: 20 },
-    { id: 'wash', name: 'Waschanlage', price: 14000, income: 26 },
-    { id: 'melt', name: 'Gießerei', price: 22000, income: 34 },
-    { id: 'bench', name: 'Bankfabrik', price: 32000, income: 42 },
-    { id: 'bike', name: 'Fahrradfabrik', price: 110000, income: 65 },
-    { id: 'robot', name: 'Roboterhalle', price: 170000, income: 85 },
-    { id: 'power', name: 'Kraftwerk', price: 240000, boost: 0.08 },
-    { id: 'ship', name: 'Versandzentrum', price: 320000, income: 120 },
-  ];
-  const HALL_MAX = 5, PER_LAND = 4;
-  const LANDS = [0, 12000, 150000]; // das erste Grundstück gehört dir schon
-  const hallLand = (id) => Math.floor(HALLS.findIndex((h) => h.id === id) / PER_LAND);
-  const hallPrice = (w, h) => { const n = w.halls[h.id] || 0; return n < HALL_MAX ? Math.round(h.price * 3 ** n / 10) * 10 : 0; };
-  const hallSum = (w, key) => HALLS.reduce((a, h) => a + (h[key] || 0) * (w.halls[h.id] || 0), 0);
+  // Sortier-Automat: Sekunden je Handgriff in fünf Stufen
+  const ROBOT = [1.1, 0.85, 0.65, 0.5, 0.36];
 
-  const plantLevel = (w, p, done) => (done >= p.level ? 1 + (w.plants[p.id] || 0) : 0);
-  const plantPrice = (w, p) => (1 + (w.plants[p.id] || 0) < PLANT_MAX ? p.price * (1 + (w.plants[p.id] || 0)) : 0);
-  const trucks = (w, done) => (done >= 1 ? 1 + w.trucks : 0);
-
-  // Münzen pro Minute. done: geschaffte Level in Welt 2
-  function income(w, done) {
-    const sum = PLANTS.reduce((a, p) => a + p.income * plantLevel(w, p, done), 0) + hallSum(w, 'income');
-    return sum * (1 + hallSum(w, 'boost')) * (1 + 0.25 * Math.max(0, trucks(w, done) - 1)) * (done >= 8 ? 1.2 : 1) * (done >= 10 ? 1.5 : 1);
-  }
-  const storeMinutes = (w, done) => (w.managers.night ? 480 : 120) + (done >= 9 ? 60 : 0) + 60 * hallSum(w, 'hours');
-  // Was seit dem letzten Abholen verdient wurde
-  function pending(w, done, now) {
-    const min = Math.max(0, (now - w.since) / 60000);
-    return Math.floor(Math.min(min, storeMinutes(w, done)) * income(w, done));
-  }
-  function collect(w, done, now) {
-    const got = pending(w, done, now);
-    w.coins += got;
-    w.since = now;
-    return got;
-  }
-  function buyBiz(w, done, type, id, now) {
-    let price = 0;
-    const plant = PLANTS.find((p) => p.id === id), man = MANAGERS.find((m) => m.id === id);
-    if (type === 'plant' && plant && plantLevel(w, plant, done)) price = plantPrice(w, plant);
-    if (type === 'truck' && done >= 1) price = TRUCKS[1 + w.trucks] || 0;
-    if (type === 'manager' && man && done >= 2 && !w.managers[id]) price = man.price;
-    const hall = HALLS.find((h) => h.id === id);
-    if (type === 'hall' && hall && done >= 1 && hallLand(id) <= w.land) price = hallPrice(w, hall);
-    if (type === 'land' && done >= 1) price = LANDS[1 + w.land] || 0;
-    if (!price || w.coins < price) return false;
-    collect(w, done, now); // bisher Verdientes noch zum alten Satz abrechnen
-    w.coins -= price;
-    if (type === 'plant') w.plants[id] = (w.plants[id] || 0) + 1;
-    if (type === 'hall') w.halls[id] = (w.halls[id] || 0) + 1;
-    if (type === 'land') w.land++;
-    if (type === 'truck') w.trucks++;
-    if (type === 'manager') w.managers[id] = true;
-    return true;
-  }
-
-  function createGame(index, rng = Math.random, up = {}, managers = {}) {
+  function createGame(index, rng = Math.random, up = {}, managers = {}, robot = 0) {
     const lv = LEVELS[index];
     const queue = [];
     const specials = (lv.battery || 0) + (lv.yogurt || 0);
@@ -156,7 +80,7 @@
       index, queue, bins, belt: [], nextId: 1, wait: 0.4,
       lives: LIVES, score: 0, combo: 0, bestCombo: 0, cubes: 0,
       size: queue.length, speed: 1,
-      cash: 0, auto: { press: !!managers.press, safety: !!managers.safety },
+      cash: 0, auto: { press: !!managers.press, safety: !!managers.safety, sort: ROBOT[robot - 1] || 0, wait: 0 },
       done: 0, total: real + (lv.yogurt || 0),
       status: 'play', events: [],
     };
@@ -220,7 +144,25 @@
       if (b.wait > 0.45) tapBin(s, m);
     }
     if (s.auto.safety) for (const it of s.belt.filter((i) => i.x > 0.4 && ['hazard', 'combo'].includes(KINDS[i.kind]))) tapItem(s, it.id);
+    if (s.auto.sort) robotStep(s, dt);
     checkWin(s);
+  }
+
+  // Der Sortier-Automat macht einen Handgriff nach dem anderen, wie ein Spieler
+  function robotStep(s, dt) {
+    s.auto.wait -= dt;
+    if (s.auto.wait > 0) return;
+    const full = Object.keys(s.bins).find((m) => s.bins[m].count >= s.bins[m].cap && !s.bins[m].press);
+    const cash = s.belt.find((i) => i.kind === 'cash' && i.x > 0.4), f = front(s);
+    let did = false;
+    if (full) { tapBin(s, full); did = true; }
+    else if (f && f.x > 0.35) {
+      const b = s.bins[KINDS[f.kind]];
+      if (!b) did = tapItem(s, f.id);
+      else if (!b.press) { tapBin(s, KINDS[f.kind]); did = true; }
+    }
+    if (!did && cash) did = tapItem(s, cash.id);
+    if (did) s.auto.wait = s.auto.sort;
   }
 
   function tapBin(s, mat) {
@@ -279,7 +221,7 @@
 
   const stars = (s) => (s.status === 'won' ? s.lives : 0);
 
-  const api = { KINDS, LEVELS, LIVES, PRICES, PRESS_TIME, CASH, HALLS, HALL_MAX, PER_LAND, LANDS, hallLand, hallPrice, storeMinutes, PLANTS, PLANT_MAX, TRUCKS, MANAGERS, buy, buyBiz, coins, income, pending, collect, plantLevel, plantPrice, trucks, createGame, step, tapBin, tapItem, front, stars };
+  const api = { KINDS, LEVELS, LIVES, PRICES, PRESS_TIME, CASH, ROBOT, buy, coins, createGame, step, tapBin, tapItem, front, stars };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

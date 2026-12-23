@@ -29,12 +29,14 @@ const rod = (a, b, r) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.V
 
 // Teile: [Form, Farbe, Position, Drehung, Skalierung]
 const O = new THREE.Object3D();
+let swap = {}; // Farbtausch für ausgebaute Parkteile
+export function painted(map, make) { swap = map; try { return make(); } finally { swap = {}; } }
 export function bake(parts) {
   return mergeGeometries(parts.map(([geo, color, p = [0, 0, 0], r = [0, 0, 0], s = 1]) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     O.position.set(...p); O.rotation.set(...r); Array.isArray(s) ? O.scale.set(...s) : O.scale.setScalar(s);
     O.updateMatrix(); g.applyMatrix4(O.matrix);
-    const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    const c = new THREE.Color(swap[color] || color), n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.toArray(a, i * 3);
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));

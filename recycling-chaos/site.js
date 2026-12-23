@@ -1,9 +1,10 @@
 // Das Betriebsgelände: 12 Bauplätze links und rechts einer Werksstraße, Hallen wachsen mit jeder Stufe
 import * as THREE from 'three';
 import * as M from './models.js';
+import { makeDeco } from './deco.js';
 
-const { HALLS, PER_LAND, LANDS, HALL_MAX } = window.Logic;
-const { box, cyl, ball, cone, lathe, rod, mesh, win, chimney } = M;
+const { HALLS, PER_LAND, LANDS, DECO, look, decoLook } = window.Idle;
+const { box, cyl, ball, torus, cone, lathe, rod, mesh, win, chimney } = M;
 const X = 5.55, ROW = 8.4, PAD = [7.3, 7.7];
 const LAND_D = ROW * PER_LAND / 2;
 const place = (i) => new THREE.Vector3(i % 2 ? X : -X, 0, -Math.floor(i / 2) * ROW);
@@ -53,7 +54,7 @@ const YARD = {
   ship: (n) => [[...Array.from({ length: n * 2 }, (_, i) => [box(1.9, 0.75, 0.8, 0.04), BOXES[i % 5], [-2.2 + (i % 3) * 2.05, 0.46 + Math.floor(i / 3) * 0.78, 1.7]]), ...[-3.3, 3.3].flatMap((x) => [[box(0.18, 3.7, 0.18, 0.03), '#ffd02e', [x, 1.85, 1]], [box(0.18, 3.7, 0.18, 0.03), '#ffd02e', [x, 1.85, 2.5]], [box(0.2, 0.2, 1.7, 0.03), '#ffd02e', [x, 3.7, 1.75]]]), [box(6.9, 0.3, 0.34, 0.04), '#ffd02e', [0, 3.85, 1.75]]], []],
 };
 // Roboterarm mit eigenem Gelenk
-function arm(x) {
+export function arm(x) {
   const g = new THREE.Group(); g.position.set(x, 0.08, 2.4);
   g.add(mesh([[cyl(0.42, 0.5, 0.3, 20), '#3a3350', [0, 0.15, 0]]]));
   const a = new THREE.Group(); a.position.y = 0.3; g.add(a);
@@ -72,8 +73,8 @@ export function createSite(environment, shadows) {
   scene.add(sun, sun.target, new THREE.HemisphereLight('#e4f6ff', '#9fb77c', 0.6));
   const flat = (w, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
   flat(260, 260, '#8fd06a', 0, -0.06, -40);
-  flat(2.7, 190, '#4d5160', 0, 0.03, -40); flat(190, 2.7, '#4d5160', 0, 0.02, 8.4);
-  const lines = mesh(Array.from({ length: 34 }, (_, i) => [box(0.1, 0.02, 0.9, 0.005), '#ffffff', [0, 0.045, 5 - i * 2]]), 'matte'); lines.castShadow = false; scene.add(lines);
+  flat(2.7, 150, '#4d5160', 0, 0.03, -65.4); flat(190, 2.7, '#4d5160', 0, 0.02, 8.4);
+  const lines = mesh(Array.from({ length: 34 }, (_, i) => [box(0.1, 0.02, 0.9, 0.005), '#ffffff', [0, 0.045, 5 - i * 2]]).concat(Array.from({ length: 40 }, (_, i) => [box(0.9, 0.02, 0.1, 0.005), '#ffffff', [(i - 20) * 2, 0.04, 8.4]])), 'matte'); lines.castShadow = false; scene.add(lines);
 
   // Grundstücke
   const lands = LANDS.map((_, k) => {
@@ -87,10 +88,17 @@ export function createSite(environment, shadows) {
     return { z, ground, fence, wild };
   });
 
+  // Park vor dem Werkstor
+  flat(19.4, 23, '#6fc955', 0, 0.01, 21.8); flat(2.4, 23, '#ead9a8', 0, 0.05, 21.8);
+  for (const z of [13.7, 28.2]) flat(16, 0.9, '#ead9a8', 0, 0.045, z);
+  const hedge = mesh([...[-1, 1].flatMap((q) => Array.from({ length: 13 }, (_, i) => [box(0.9, 0.7, 1.6, 0.25), i % 2 ? '#2fae57' : '#28a04e', [q * 9.6, 0.35, 11 + i * 1.78]])), ...[-1, 1].flatMap((q) => [[box(0.5, 2.6, 0.5, 0.08), '#e9442c', [q * 2, 1.3, 10.6]], [ball(0.32, 14), '#ffc21a', [q * 2, 2.8, 10.6]]]), [box(4.4, 0.5, 0.3, 0.1), '#ffd02e', [0, 2.35, 10.6]], [torus(0.4, 0.12, 3), '#23b567', [0, 2.95, 10.6], [0, 0, 0.52]]]); scene.add(hedge);
+  const PARK = [[-4.9, 12.1, 1.25], [4.6, 12.1, 1.2], [-5.9, 17, 1.1], [5.2, 16.6, 1.2], [-5.2, 21.4, 1.2], [4.7, 20.4, 1.05], [-5.1, 26, 1.25], [6.9, 25.6, 1.05], [4.6, 30.4, 1.2], [-5.4, 31.2, 1.1]];
+  const deco = DECO.map((_, i) => { const [x, z, k] = PARK[i], g = new THREE.Group(); g.position.set(x, M.GIFTS[i].y ? 2.6 : 0.06, z); g.scale.setScalar(k); scene.add(g); return { g, k, n: -1, pop: 1, p: new THREE.Vector3(x, 0, z), h: [2.2, 5.4, 4.8, 2.6, 2.2, 4.6, 2, 7.6, 4.2, 7.4][i] }; });
+
   // Bäume und Hügel ringsum
   const green = ['#2fbf5f', '#25a854', '#48d276'], trees = [];
-  for (let i = 0; i < 46; i++) {
-    const q = i % 2 ? 1 : -1, x = q * (12 + rnd(i) * 13), z = 5.5 - rnd(i + 200) * 62, k = 0.8 + rnd(i + 90) * 0.8;
+  for (let i = 0; i < 58; i++) {
+    const q = i % 2 ? 1 : -1, x = q * (12 + rnd(i) * 13), z = 30 - rnd(i + 200) * 88, k = 0.8 + rnd(i + 90) * 0.8;
     trees.push([cyl(0.16 * k, 0.22 * k, 1.1 * k, 8), '#8a5a34', [x, 0.5 * k, z]], ...(i % 3 ? [[ball(0.95 * k, 10), green[i % 3], [x, 1.7 * k, z]], [ball(0.65 * k, 10), green[(i + 1) % 3], [x + 0.5 * k, 2.2 * k, z]]] : [[cone(0.95 * k, 1.6 * k, 9), green[1], [x, 1.6 * k, z]], [cone(0.7 * k, 1.3 * k, 9), green[0], [x, 2.4 * k, z]]]));
   }
   scene.add(mesh(trees, 'matte'));
@@ -119,36 +127,43 @@ export function createSite(environment, shadows) {
   let land = 0, built = 0, fleet = 1;
   const byId = (id) => plots.find((b) => b.id === id);
   const landSpot = (id) => new THREE.Vector3(0, 0, lands[+id.slice(4)].z);
-  const spot = (id) => (id.startsWith('land') ? landSpot(id) : byId(id).p);
+  const isDeco = (id) => id.startsWith('deco');
+  const spot = (id) => (isDeco(id) ? deco[+id.slice(4)].p : id.startsWith('land') ? landSpot(id) : byId(id).p);
   const T = new THREE.Vector3();
   return {
     scene, sun, spot,
-    top: (id) => (id.startsWith('land') ? T.copy(landSpot(id)).setY(1.5) : T.copy(byId(id).p).add({ x: 0, y: byId(id).h, z: byId(id).n ? -1.8 : 0 })),
+    top: (id) => (isDeco(id) ? T.copy(spot(id)).setY(deco[+id.slice(4)].n > 0 ? deco[+id.slice(4)].h : 1) : id.startsWith('land') ? T.copy(landSpot(id)).setY(1.5) : T.copy(byId(id).p).add({ x: 0, y: byId(id).h, z: byId(id).n ? -1.8 : 0 })),
     // Welcher Platz liegt unter dem Finger?
     at(p, own) {
+      const d = deco.findIndex((q) => Math.hypot(p.x - q.p.x, p.z - q.p.z) < 2.1); if (d >= 0) return `deco${d}`;
       const b = plots.find((q, i) => i < (own + 1) * PER_LAND && Math.abs(p.x - q.p.x) < PAD[0] / 2 && Math.abs(p.z - q.p.z) < PAD[1] / 2 + 0.2);
       if (b) return b.id;
       return own + 1 < LANDS.length && Math.abs(p.x) < 10 && Math.abs(p.z - lands[own + 1].z) < LAND_D / 2 ? `land${own + 1}` : '';
     },
-    select(id) { const b = id && !id.startsWith('land') && byId(id); ring.visible = !!b; if (b) ring.position.copy(b.p).setY(0.04); },
+    select(id) { const b = byId(id); ring.visible = !!b; if (b) ring.position.copy(b.p).setY(0.04); },
     refresh(save, fresh) {
       land = save.land; fleet = 1 + save.trucks;
+      deco.forEach((d, i) => { // neues Aussehen erst ab der nächsten Schwelle
+        const n = decoLook(save.deco[i]); if (`deco${i}` === fresh) d.pop = 0.35; if (d.n === n) return;
+        d.g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); d.g.clear(); d.n = n; if (n) { d.o = makeDeco(i, n); d.g.add(d.o); d.pop = 0; } else d.g.add(mesh([[box(1.4, 0.7, 1, 0.05), '#b98a5c', [0, 0.35, 0], [0, 0.4, 0]], [box(1.5, 0.12, 1.1, 0.03), '#e39a00', [0, 0.75, 0], [0, 0.4, 0]]]));
+      });
       lands.forEach((l, k) => { const own = k <= land; l.wild.visible = !own; l.fence.visible = own; for (const m of l.ground) m.material.color.set(own ? '#c9c4b6' : '#a9794f'); });
       plots.forEach((b, i) => {
-        const own = i < (land + 1) * PER_LAND, n = save.halls[b.id];
-        if (b.n !== n) build(b, n); b.g.visible = own && n > 0; b.empty.visible = own && !n; b.pad.visible = own; if (b.id === fresh) b.pop = 0;
+        const own = i < (land + 1) * PER_LAND, n = look(save.halls[b.id]);
+        if (b.n !== n) build(b, n); b.g.visible = own && n > 0; b.empty.visible = own && !n; b.pad.visible = own; if (b.id === fresh) b.pop = b.was === n ? 0.35 : 0; b.was = n;
       });
       built = plots.filter((b) => b.n > 0).length;
       while (trucks.length < fleet) { const m = M.truck(BOXES[(trucks.length + 2) % 5]); m.scale.setScalar(0.74); scene.add(m); trucks.push(m); }
     },
     update(dt, t) {
+      for (const d of deco) { if (d.pop < 1) { d.pop = Math.min(1, d.pop + dt * 1.6); const w = Math.sin(d.pop * 15) * (1 - d.pop) * 0.35; d.g.scale.set(d.k * (1 - w * 0.5), d.k * Math.min(1, d.pop * 3.2) * (1 + w), d.k * (1 - w * 0.5)); } else d.g.scale.setScalar(d.k); if (d.n > 0 && d.o.userData.spin) d.o.userData.spin.rotation.z -= dt * 1.4; if (d.n > 0 && d.o.userData.float) d.o.position.y = Math.sin(t * 0.9) * 0.3; }
       for (const b of plots) {
         if (b.pop < 1) { b.pop = Math.min(1, b.pop + dt * 1.5); const q = b.pop, w = Math.sin(q * 15) * (1 - q) * 0.3; b.g.scale.set(1 - w * 0.5, Math.min(1, q * 3.2) * (1 + w), 1 - w * 0.5); } else b.g.scale.setScalar(1);
         b.arms.forEach((a, i) => { a.rotation.y = Math.sin(t * 1.5 + i) * 0.9; a.rotation.x = Math.sin(t * 2.3 + i * 2) * 0.12; });
       }
-      // Rechtsverkehr auf der Werksstraße, bis ans Ende des eigenen Landes
-      const len = (land + 1) * LAND_D + 14;
-      trucks.forEach((m, i) => { const q = ((t * 3.4 + i * 2 * len / trucks.length) % (2 * len)), up = q < len, z = up ? 11 - q : 11 - 2 * len + q; m.position.set(up ? 0.66 : -0.66, 0.04, z); m.rotation.y = up ? Math.PI / 2 : -Math.PI / 2; });
+      // Von der Landstraße ins Werk, am Ende wenden und wieder hinaus
+      const end = -(land + 1) * LAND_D + 2, way = [[-30, 9], [0.66, 9], [0.66, end], [-0.66, end], [-0.66, 7.8], [-30, 7.8]], seg = way.slice(1).map((q, i) => Math.abs(q[0] - way[i][0]) + Math.abs(q[1] - way[i][1])), len = seg.reduce((x, y) => x + y);
+      trucks.forEach((m, i) => { let q = (t * 3.6 + i * len / trucks.length) % len, k = 0; while (q > seg[k]) q -= seg[k++]; const f = q / seg[k], [ax, az] = way[k], [bx, bz] = way[k + 1]; m.position.set(ax + (bx - ax) * f, 0.05, az + (bz - az) * f); const want = Math.atan2(-(bz - az), bx - ax), d = Math.atan2(Math.sin(want - m.rotation.y), Math.cos(want - m.rotation.y)); m.rotation.y += d * Math.min(1, dt * 9); });
       people.forEach((m, i) => { m.visible = i < 1 + built; const L = (land + 1) * LAND_D - 3, v = t * 0.9 + i * 7.3, q = v % (2 * L), up = q < L; m.position.set((i % 2 ? 1 : -1) * 1.68, 0.06 + Math.abs(Math.sin(t * 7 + i)) * 0.07, 3 - (up ? q : 2 * L - q)); m.rotation.y = up ? Math.PI : 0; });
       const src = plots.filter((b) => b.g.visible).flatMap((b) => b.steam.map((q) => [b.p.x + q[0], q[1], b.p.z + q[2]]));
       smoke.forEach((m, i) => { const s = src[i % (src.length || 1)]; m.visible = !!s; if (!s) return; const q = (t * 0.25 + i * 0.137) % 1; m.position.set(s[0] + q, s[1] + q * 2.6, s[2]); m.scale.setScalar(0.6 + q * 1.6); m.material.opacity = 0.7 * (1 - q); });
