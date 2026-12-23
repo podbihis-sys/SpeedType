@@ -18,8 +18,29 @@ test('Verkehr: 15 Minuten lang berührt sich nichts, und alle kommen voran', asy
       t.cars.forEach((c, k) => { if (i) way[k] += Math.hypot(c.x - last[k][0], c.z - last[k][1]); last[k] = [c.x, c.z]; });
       if (i % 3 === 0) for (let a = 0; a < t.cars.length; a++) for (let b = a + 1; b < a + t.cars.length && b < t.cars.length; b++) assert.ok(!hit(t.cars[a], t.cars[b]), `Zusammenstoß ${a}/${b} nach ${i / 30} s`);
     }
-    assert.ok(Math.min(...way) > 900, `steht im Stau: ${Math.min(...way)}`);
+    assert.ok(Math.min(...way) > 500, `steht im Stau: ${Math.min(...way)}`);
   }
+});
+test('Ampeln: niemand fährt bei Rot los, längs und quer nie zugleich grün', async () => {
+  const { createTraffic } = await import('../map.js');
+  const t = createTraffic(rngFrom(4)), was = new Map(); for (let i = 0; i < 20; i++) t.add(2.1, 3.6);
+  for (let i = 0; i < 6000; i++) {
+    const lit = new Map(t.edges.map((e) => [e, t.light(e)]));
+    for (const a of t.edges) for (const b of t.edges) if (a.b === b.b && !a.d[0] !== !b.d[0]) assert.ok(!(lit.get(a) === 'g' && lit.get(b) !== 'r'));
+    t.step(1 / 30);
+    for (const c of t.cars) { if (c.curve && !was.get(c) && t.hasLight(c.e.b)) assert.ok(t.light(c.e) === 'g' || c.green > i - 90, `bei Rot gefahren: ${i - c.green} Bilder, ${i}`); was.set(c, !!c.curve); if (!c.curve && t.light(c.e) === 'g') c.green = i; }
+  }
+});
+test('Einsatz: die Feuerwehr findet jedes Ziel, hält dort und fährt danach weiter', async () => {
+  const { createTraffic } = await import('../map.js');
+  const t = createTraffic(rngFrom(5)); for (let i = 0; i < 22; i++) t.add(2.1, 3.6);
+  const c = t.add(3.2, 3.2); let worst = 0;
+  for (let k = 0; k < 12; k++) {
+    const goal = t.edges[(k * 37) % t.edges.length]; t.send(c, goal, true); let n = 0;
+    while (!(c.e === goal && !c.curve && Math.abs(c.s - goal.L / 2) < 0.6 && c.v < 0.4) && n < 30 * 120) { if (c.e === goal && c.s > goal.L / 2 + 0.7) { t.send(c, goal, true); } t.step(1 / 30); n++; }
+    worst = Math.max(worst, n / 30); t.send(c, null); for (let i = 0; i < 300; i++) t.step(1 / 30);
+  }
+  assert.ok(worst < 60, `zu langsam: ${worst} s`);
 });
 test('Parkteile haben Abstand und liegen neben dem Rundweg', async () => {
   const { SPOTS, RING } = await import('../map.js');

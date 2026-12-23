@@ -10,6 +10,7 @@ http://localhost:8000 öffnen (die 3D-Engine Three.js kommt aus dem Netz).
 - `idle.js`: Idle-Wirtschaft (Hallen, Automaten, Park, Boost, Aufgaben)
 - `site.js`, `deco.js`: Gelände, Hallen und Parkteile
 - `map.js`: Straßennetz, Park-Standorte und Verkehr, der sich nie berührt
+- `city.js`: Ampeln, Polizei, Feuerwehr, Rettungswagen, Hubschrauber, Flugzeug
 - `tour.js`: Einführung mit Mia, `jobs.js`: Personen mit Aufgaben
 - `tycoon.js`: Bedienung des Hofs, Menüs, Test-Werbung und Test-Shop
 - `audio.js`: Töne und Musik, Aufnahmen in `sounds/` (alle CC0)

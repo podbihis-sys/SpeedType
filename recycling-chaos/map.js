@@ -7,7 +7,7 @@ export const RING = { x: 0, z: 27, rx: 8.6, rz: 11.5 }; // Rundweg im Park
 // Standorte der Parkteile: [x, z, Größe, Drehung]. Mit jeder Stufe kommt ein Standort dazu.
 export const SPOTS = [
   [[-3.6, 13.9, 1.1], [3.6, 13.9, 1.1], [-11, 27.2, 1.1, 1.571], [11, 27.2, 1.1, -1.571], [-3.6, 40.4, 1.1], [3.6, 40.4, 1.1]],
-  [[-1.9, 11.6, 0.95], [1.9, 11.6, 0.95], [-7.2, 16.6, 0.95], [7.2, 16.6, 0.95], [-7.2, 37.6, 0.95], [7.2, 37.6, 0.95]],
+  [[-7.2, 16.6, 0.95], [7.2, 16.6, 0.95], [-1.9, 11.6, 0.95], [1.9, 11.6, 0.95], [-7.2, 37.6, 0.95], [7.2, 37.6, 0.95]],
   [[-11.6, 12.2, 0.85], [10.7, 12.2, 0.85], [-11.6, 40.6, 0.85], [10.7, 40.6, 0.85]],
   [[-11.6, 21.4, 1.15]],
   [[0, 27, 2.5]],
@@ -39,9 +39,19 @@ export function createTraffic(rng = Math.random) {
     const a = straight ? A : at(e, e.L - IN), b = straight ? B : at(f, IN), gap = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]), l1 = gap(A, a), l2 = straight ? gap(A, B) : gap(a, b) * 1.12, l3 = gap(b, B);
     c.curve = [A, a, C, b, B, l1, l2, l3]; c.size = l1 + l2 + l3; c.u = 0;
   }
-  const choose = (e) => { const o = out.get(e.b).filter((f) => f.b !== e.a); return o[Math.floor(rng() * o.length)]; };
+  // Ampeln an jeder Kreuzung mit mindestens drei Straßen: längs grün, gelb, quer grün, gelb
+  let clock = 0;
+  const hasLight = (n) => out.get(n).length > 2;
+  const first = new Map(); // Blaulicht bekommt Grün
+  function light(e) { const p = first.get(e.b); if (p) return !p.d[0] === !e.d[0] ? 'g' : 'r'; const q = (clock + (Math.floor(e.b / 100) + e.b % 100) * 2.3) % 15, s = e.d[0] ? (q + 7.5) % 15 : q; return s < 5.8 ? 'g' : s < 6.8 ? 'y' : 'r'; }
+  // Wegsuche für Einsatzfahrzeuge: Zahl der Straßenstücke bis zum Ziel
+  function routes(goal) { const dist = new Map([[goal, 0]]), todo = [goal]; for (const g of todo) for (const e of edges) if (e.b === g.a && e.a !== g.b && !dist.has(e)) { dist.set(e, dist.get(g) + 1); todo.push(e); } return dist; }
+  const choose = (e, c) => { const o = out.get(e.b).filter((f) => f.b !== e.a); if (c?.goal && e !== c.goal) return o.reduce((a, f) => ((c.way.get(f) ?? 99) < (c.way.get(a) ?? 99) ? f : a)); return o[Math.floor(rng() * o.length)]; };
   return {
-    cars, edges,
+    cars, edges, light, hasLight,
+    // Einsatz: schickt ein Fahrzeug mit Blaulicht zu einem Straßenstück, dort hält es (hold)
+    send(c, goal, hold = false) { c.goal = goal; c.hold = hold; c.siren = !!goal; if (goal) { c.way = routes(goal); if (!c.curve && taken.get(c.e.b) !== c) c.next = choose(c.e, c); } },
+    remove(c) { cars.splice(cars.indexOf(c), 1); const i = c.e.cars.indexOf(c); if (i >= 0) c.e.cars.splice(i, 1); if (taken.get(c.e.b) === c) taken.delete(c.e.b); },
     // Setzt ein Fahrzeug auf ein freies Stück Straße
     add(len, speed) {
       for (let k = 0; k < 60; k++) {
@@ -51,17 +61,19 @@ export function createTraffic(rng = Math.random) {
       return null;
     },
     step(dt) {
+      clock += dt; first.clear(); for (const c of cars) if (c.siren && !c.curve && !(c.hold && c.e === c.goal)) first.set(c.e.b, c.e);
       for (const c of cars) {
         if (c.curve) {
-          c.v = Math.min(c.speed * 0.7, c.v + dt * 4); c.u += c.v * dt / c.size;
-          if (c.u >= 1) { taken.delete(c.e.b); c.e = c.next; c.s = R + c.len / 2; c.e.cars.push(c); c.curve = null; c.next = choose(c.e); }
+          c.v = Math.min(c.speed * (c.siren ? 1.5 : 0.7), c.v + dt * 4); c.u += c.v * dt / c.size;
+          if (c.u >= 1) { taken.delete(c.e.b); c.e = c.next; c.s = R + c.len / 2; c.e.cars.push(c); c.curve = null; c.next = choose(c.e, c); }
         } else {
           const e = c.e, stop = e.L - R - c.len / 2; let room = stop - c.s;
+          if (c.hold && e === c.goal) room = Math.max(0, Math.min(room, e.L / 2 - c.s));
           for (const o of e.cars) if (o !== c && o.s > c.s) room = Math.min(room, o.s - o.len / 2 - c.s - c.len / 2 - GAP);
           const h = taken.get(e.b); if (h && h !== c && h.e === e) room = Math.min(room, h.s + (h.curve ? h.u * h.size * 0.8 : 0) - h.len / 2 - c.s - c.len / 2 - GAP); // fährt gerade vor mir ab
-          const f = c.next, need = R + c.len + GAP, go = c.s > stop - 2.5 && !taken.has(e.b) && f.cars.every((o) => o.s - o.len / 2 > need) && room >= stop - c.s - 1e-6;
+          const f = c.next, need = R + c.len + GAP, go = c.s > stop - 2.5 && !taken.has(e.b) && (c.siren || !hasLight(e.b) || light(e) === 'g') && f.cars.every((o) => o.s - o.len / 2 > need) && room >= stop - c.s - 1e-6;
           if (go || taken.get(e.b) === c) { taken.set(e.b, c); room = Math.min(room, stop - c.s) + 3; }
-          c.v = Math.max(0, Math.min(c.speed, c.v + dt * 3, Math.sqrt(Math.max(0, room) * 5)));
+          c.v = Math.max(0, Math.min(c.speed * (c.siren ? 2 : 1), c.v + dt * 3, Math.sqrt(Math.max(0, room) * 5)));
           c.s += Math.min(c.v * dt, Math.max(0, taken.get(e.b) === c ? stop - c.s : room));
           if (taken.get(e.b) === c && c.s >= stop - 1e-6) { e.cars.splice(e.cars.indexOf(c), 1); turn(c); }
         }

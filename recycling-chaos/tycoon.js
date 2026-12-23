@@ -1,7 +1,7 @@
 // Hauptansicht des Idle-Spiels: Gelände, Schilder, Bau-Leiste, Menüs, Werbung und Shop (beides nur Testbetrieb)
 import * as THREE from 'three';
 import { createSite } from './site.js';
-import { PEOPLE, makeJob } from './jobs.js';
+import { crew, makeJob, offer, thanks } from './jobs.js';
 import { createTour } from './tour.js';
 import { PITCH } from './map.js';
 
@@ -19,7 +19,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
 
   // ---- Kamera ----
   const HOME = 0, PARK = 25, WIDE = 1.75;
-  const clamp = () => { eye.zoom = Math.max(0.45, Math.min(WIDE, eye.zoom)); eye.x = Math.max(-15, Math.min(15, eye.x)); eye.z = Math.max(-5.2 * PITCH, Math.min(40, eye.z)); };
+  const clamp = () => { eye.zoom = Math.max(0.45, Math.min(WIDE, eye.zoom)); eye.x = Math.max(-21, Math.min(21, eye.x)); eye.z = Math.max(-5.2 * PITCH, Math.min(40, eye.z)); };
   function pose() {
     const half = Math.tan(camera.fov * Math.PI / 360), d = Math.max(34, Math.min(76, 13.6 / (half * camera.aspect))) * eye.zoom;
     wantL.set(eye.x, 0, eye.z + d * 0.06); wantP.set(eye.x, d * 0.78, eye.z + d * 0.06 + d * 0.62);
@@ -33,6 +33,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
   I.DECO.forEach((_, i) => { const e = parts('<b></b><span></span>'); e.dataset.k = `deco${i}`; tags.set(`deco${i}`, e); });
   I.LANDS.forEach((_, i) => { if (i) { const e = parts('<span></span>'); e.dataset.k = `land${i}`; tags.set(`land${i}`, e); } });
   { const e = parts('<b>!</b><span></span>'); e.dataset.k = 'npc'; e.className = 'npc'; tags.set('npc', e); }
+  { const e = parts('<b>!</b><span>Antippen!</span>'); e.dataset.k = 'thief'; e.className = 'npc'; tags.set('thief', e); }
   const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
   function writeTags() {
     for (const h of I.HALLS) {
@@ -44,7 +45,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
     }
     I.DECO.forEach((d, i) => { const e = tags.get(`deco${i}`), n = save.deco[i], cost = I.price(save, 'deco', i), c = `${n ? 'park' : 'free'}${cost && save.coins >= cost ? ' can' : ''}`; if (e.className !== c) e.className = c; put(e.children[0], n ? String(n) : '+'); put(e.children[1], n ? d.name : `${d.name}\n${fmt(cost)}`); });
     I.LANDS.forEach((p, i) => { if (!i) return; const e = tags.get(`land${i}`); e.dataset.off = i === save.land + 1 ? '' : '1'; e.className = save.coins >= p ? 'free can' : 'free'; put(e.children[0], `Neues Land\n${fmt(p)}`); });
-    const n = tags.get('npc'); n.dataset.off = visit && !visit.run ? '' : '1'; if (visit) put(n.children[1], visit.who[0]);
+    const n = tags.get('npc'); n.dataset.off = visit && !visit.run ? '' : '1'; if (visit) put(n.children[1], visit.who[0]); tags.get('thief').dataset.off = visit?.run && site.thief ? '' : '1';
     for (const [k, e] of tags) { e.setAttribute('aria-pressed', k === picked); if (!e.dataset.off) { e.classList.remove('mini'); e.w = e.offsetWidth; e.h = e.offsetHeight; } }
     // Freie Fläche zwischen Kopfzeile und Leiste
     free[0] = Math.max(...['goals', 'visit', 'jobbar'].map((id) => $(id).getBoundingClientRect().bottom)) + 6; free[1] = $('dock').getBoundingClientRect().top - 4; block = [$('map').getBoundingClientRect()];
@@ -52,14 +53,15 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
   }
   // Schilder dürfen sich nie überlappen: wichtige zuerst, der Rest wird klein oder verschwindet
   const free = [0, 0]; let block = [];
-  const rank = (k, e) => (k === picked ? 0 : k === 'npc' ? 1 : e.classList.contains('tap') ? 2 : save.halls[k] ? 3 : e.classList.contains('can') ? 4 : 5);
+  const rank = (k, e) => (k === picked ? 0 : k === 'npc' || k === 'thief' ? 1 : e.classList.contains('tap') ? 2 : save.halls[k] ? 3 : e.classList.contains('can') ? 4 : 5);
   function placeTags() {
     const w = innerWidth, used = block.map((r) => [r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+    { const [a, b] = site.signBox().map(screen); used.push([a[0], a[1], b[0], b[1]]); }
     const list = [...tags].map(([k, e]) => ({ k, e, r: rank(k, e) })).sort((a, b) => a.r - b.r);
     for (const { k, e } of list) {
       let ok = false;
-      if (!e.dataset.off && !(k.startsWith('deco') && visit?.run && visit.job.kind === 'clean')) {
-        const [x, y] = screen(site.top(k)), seen = eye.zoom > 1.25 && !save.halls[k] && k !== 'npc' && !k.startsWith('land') && !e.classList.contains('can');
+      if (!e.dataset.off && !(k.startsWith('deco') && visit?.run && ['clean', 'chase'].includes(visit.job.kind))) {
+        const [x, y] = screen(site.top(k)), seen = eye.zoom > 1.25 && !save.halls[k] && k !== 'npc' && k !== 'thief' && !k.startsWith('land') && !e.classList.contains('can');
         for (const mini of [false, true]) {
           if (mini ? !k.startsWith('deco') || e.classList.contains('free') : seen) continue;
           const bw = mini ? 40 : e.w, bh = mini ? 40 : e.h, R = [x - bw / 2 - 3, y - bh - 3, x + bw / 2 + 3, y + 3];
@@ -111,7 +113,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
   $('robot').onclick = () => { if (I.buy(save, 'auto', picked)) { got(picked, false); audio.fx('land'); note(site.top(picked).clone(), 'Läuft jetzt allein!', 'big'); } };
   $('shut').onclick = () => pick('');
   function choose(id) {
-    audio.wake(); if (id === 'npc') return meet(); if (!id) return pick('');
+    audio.wake(); if (id === 'npc') return meet(); if (id === 'thief') return hit(); if (!id) return pick('');
     if (I.tap(save, id)) { audio.fx('hazard'); vibrate(10); } else audio.fx('tap');
     if (id !== picked) { pick(id); const [x, y] = screen(site.top(id)); if (eye.zoom > 1.25 || y < free[0] + 60 || y > innerHeight - 380 || x < 50 || x > innerWidth - 50) focus(id, 0.8); } else writeTags();
   }
@@ -133,6 +135,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
 
   // ---- Fenster ----
   const row = (key, color, name, info, price, state) => `<li><i style="background:${color}"></i><span>${name}<small>${info}</small></span><button data-b="${key}" ${typeof price === 'number' ? `data-p="${price}"` : ''} ${price == null || (typeof price === 'number' && save.coins < price) ? 'disabled' : ''}>${price == null ? state : typeof price === 'number' ? fmt(price) : price}</button></li>`;
+  const escape = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const head = (t) => `<li class="head">${t}</li>`;
   const packSum = (p) => Math.max(p[3], I.rate(save) * p[2] * 3600);
   const freeSum = () => Math.max(100, I.rate(save) * 600), freeWait = () => save.free + HOUR / 2 - Date.now();
@@ -140,7 +143,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
     team: () => ['Automaten', head('Hallen laufen allein') + I.HALLS.filter((h) => save.halls[h.id]).map((h) => row(`auto:${h.id}`, '#a35bff', h.name, save.auto[h.id] ? 'Läuft allein' : 'Muss angetippt werden', save.auto[h.id] ? null : I.price(save, 'auto', h.id), 'Läuft')).join('')
       + head('Betrieb') + row('truck:', '#ff8f1c', `${save.trucks + 1} von ${I.TRUCKS.length} LKW`, 'Jeder weitere: +25 % Verdienst', I.price(save, 'truck') || null, 'Voll') + row('night:', '#1c4fa8', 'Nachtschicht', '8 statt 2 Stunden Verdienst ohne dich', I.price(save, 'night') || null, 'Läuft')
       + head('Sonderschicht') + row('robot:', '#23b567', `Sortier-Automat${save.robot ? `, Stufe ${save.robot}` : ''}`, 'Sortiert den Müll selbst', ROBOT[save.robot] ?? null, 'Voll')
-      + HELP.map(([id, n, t, p]) => row(`help:${id}`, '#ff4f86', n, t, save.managers[id] ? null : p, 'Dabei')).join('') + BINS.map(([m, n, c]) => row(`bin:${m}`, c, `Tonne ${n}`, save.up[m] ? `+${save.up[m]} Plätze` : 'Jede Stufe: ein Platz mehr', L.PRICES[save.up[m]] ?? null, 'Voll')).join('') + head('Hilfe') + row('tour:', '#1f9fd8', 'Einführung', 'Zeigt dir noch einmal alles', 'Starten')],
+      + HELP.map(([id, n, t, p]) => row(`help:${id}`, '#ff4f86', n, t, save.managers[id] ? null : p, 'Dabei')).join('') + BINS.map(([m, n, c]) => row(`bin:${m}`, c, `Tonne ${n}`, save.up[m] ? `+${save.up[m]} Plätze` : 'Jede Stufe: ein Platz mehr', L.PRICES[save.up[m]] ?? null, 'Voll')).join('') + head('Hilfe') + row('name:', '#ff4f86', 'Dein Name', escape(save.name), 'Ändern') + row('tour:', '#1f9fd8', 'Einführung', 'Zeigt dir noch einmal alles', 'Starten')],
     shop: () => ['Münz-Shop', '<li class="hint">Testbetrieb: Käufe sind hier kostenlos, es wird nichts abgebucht.</li>' + head('Gratis')
       + row('free:', '#23b567', `${fmt(freeSum())} Münzen`, 'Für ein kurzes Werbevideo', freeWait() > 0 ? null : 'Ansehen', left(freeWait()))
       + head('Münzen kaufen') + PACKS.map((p, i) => row(`pack:${i}`, '#ffc21a', p[0], `${fmt(packSum(p))} Münzen`, p[1])).join('') + head('Extra') + row('noads:', '#e9442c', 'Werbefrei', 'Belohnungen sofort, ohne Video', save.noads ? null : '3,99 €', 'Aktiv')],
@@ -152,6 +155,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
     const spend = (p, f) => { if (save.coins < p) return false; save.coins -= p; f(); return true; };
     if (['auto', 'truck', 'night'].includes(type)) ok = I.buy(save, type, id);
     if (type === 'robot') ok = spend(ROBOT[save.robot], () => { save.robot++; save.autoOn = true; });
+    if (type === 'name') { sheet(''); return askName(); }
     if (type === 'tour') { sheet(''); return tour.start(); }
     if (type === 'help') ok = spend(HELP.find((h) => h[0] === id)[3], () => { save.managers[id] = true; });
     if (type === 'bin') ok = L.buy(save, id);
@@ -173,52 +177,80 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
   }
   $('yes').onclick = () => { const f = after; close(); audio.wake(); f?.(); };
   $('no').onclick = () => { close(); audio.fx('tap'); };
-  function welcome() { const n = away; away = 0; ask('Willkommen zurück!', `Dein Hof hat ohne dich ${fmt(n)} Münzen verdient.`, 'Verdoppeln (Werbung)', () => ad(`noch einmal ${fmt(n)} Münzen`, () => give(n)), 'Danke'); }
+  function welcome() { const n = away; away = 0; ask(`Willkommen zurück, ${save.name}!`, `Dein Hof hat ohne dich ${fmt(n)} Münzen verdient.`, 'Verdoppeln (Werbung)', () => ad(`noch einmal ${fmt(n)} Münzen`, () => give(n)), 'Danke'); }
 
   // ---- Personen mit Aufgaben ----
   const PLACES = [[-2.6, 5.4], [0, 12.9], [2.6, 5.4], [-11, 24.3], [0, 40.9], [11, 24.3]];
-  let visit = null, talking = false, wait = 45;
-  const prize = () => Math.max(60, Math.ceil(I.rate(save, false) * 60)), levels = () => I.HALLS.reduce((a, h) => a + save.halls[h.id], 0);
+  let visit = null, talking = false, wait = 40;
+  const prize = () => thanks(I.rate(save, false)), levels = () => I.HALLS.reduce((a, h) => a + save.halls[h.id], 0);
   function come() {
-    const k = save.jobs, job = makeJob(k), who = PEOPLE[k % PEOPLE.length], [x, z] = PLACES[k % PLACES.length];
-    visit = { who, job, left: 100, run: false }; site.person(who, x, z); audio.fx('land'); showVisit();
+    const k = save.jobs, job = makeJob(k), who = crew(k), [x, z] = job.kind === 'fire' ? site.fire(k) : PLACES[k % PLACES.length];
+    visit = { who, job, left: 100, run: false }; site.person(who, x, z); audio.fx(['fire', 'chase'].includes(job.kind) ? 'siren' : 'land'); showVisit();
   }
-  function showVisit() { $('visit').hidden = !visit || visit.run || talking; $('jobbar').hidden = !visit?.run; if (visit) { put($('visitname'), `${visit.who[0]} braucht dich!`); $('face').style.background = $('talkface').style.background = `radial-gradient(circle at 50% 42%, ${visit.who[2]} 0 34%, ${visit.who[1]} 36%)`; } writeTags(); }
-  function leave() { visit = null; wait = 120; save.jobs++; store(); site.person(null); site.waste.forEach((o) => { o.visible = false; }); talk(false); showVisit(); }
+  function showVisit() { $('visit').hidden = !visit || visit.run || talking; $('jobbar').hidden = !visit?.run; if (visit) { put($('visitname'), { fire: `Feuer! ${save.name}, wir brauchen dich!`, chase: `Einsatz! Hilf der Polizei, ${save.name}!`, invest: `${visit.who[0]} hat Geld für dich, ${save.name}!` }[visit.job.kind] || `${visit.who[0]} braucht dich, ${save.name}!`); $('face').style.background = $('talkface').style.background = `radial-gradient(circle at 50% 42%, ${visit.who[2]} 0 34%, ${visit.who[1]} 36%)`; } writeTags(); }
+  function leave() { site.endFire(); site.endChase(); visit = null; wait = 150; save.jobs++; store(); site.person(null); site.waste.forEach((o) => { o.visible = false; }); talk(false); showVisit(); }
   function talk(on) { talking = on; $('talk').hidden = !on; showVisit(); }
   const option = (label, f, cls = '') => { const b = document.createElement('button'); b.textContent = label; b.className = cls; b.onclick = () => { audio.wake(); f(); }; $('talkbtns').append(b); };
-  function say(text, opts) { put($('talkname'), visit.who[0]); put($('talktext'), text); $('talkbtns').replaceChildren(); for (const o of opts) option(...o); }
+  function say(text, opts) { visit.said = !opts.some((o) => o[0] === 'Heute nicht' || o[0] === 'Nein danke' || visit.job.answers?.includes(o[0])); put($('talkname'), visit.who[0]); put($('talktext'), text); $('talkbtns').replaceChildren(); for (const o of opts) option(...o); }
+  const hi = () => `Hallo ${save.name}! `;
   function meet() {
     if (!visit || visit.run) return; audio.fx('tap'); sheet(''); pick(''); focus('npc', 0.5); talk(true); const { job } = visit;
-    if (job.kind === 'quiz') say(`${job.ask}. Belohnung: ${fmt(prize())} Münzen.`, job.answers.map((a, i) => [a, () => answer(i)]));
-    else say(`${job.ask} Belohnung: ${fmt(prize())} Münzen.`, [['Ja, gern!', begin, 'yes'], ['Heute nicht', leave]]);
+    if (job.kind === 'invest') {
+      const n = offer(I.rate(save, false));
+      return say(`${hi()}Dein Betrieb gefällt mir. Ich investiere ${fmt(n)} Münzen. Schau dafür ein kurzes Werbevideo an.`, [['Werbung ansehen', () => ad(`${fmt(n)} Münzen von ${visit.who[0]}`, () => { give(n); vibrate(40); say(`Abgemacht! ${fmt(n)} Münzen gehören dir. Viel Erfolg, ${save.name}!`, [['Danke!', leave, 'yes']]); }), 'yes'], ['Nein danke', leave]]);
+    }
+    if (job.kind === 'quiz') say(`${hi()}${job.ask}. Belohnung: ${fmt(prize())} Münzen.`, job.answers.map((a, i) => [a, () => answer(i)]));
+    else say(`${hi()}${job.ask} Belohnung: ${fmt(prize())} Münzen.`, [['Ja, gern!', begin, 'yes'], ['Heute nicht', leave]]);
   }
   function answer(i) {
     const { job } = visit, ok = i === job.right, n = ok ? prize() : Math.ceil(prize() / 4); give(n); audio.fx(ok ? 'land' : 'tap');
-    say(ok ? `Richtig, ${job.answers[job.right]}! Danke! Du bekommst ${fmt(n)} Münzen.` : `Fast! Richtig ist: ${job.answers[job.right]}. Für deine Hilfe gibt es trotzdem ${fmt(n)} Münzen.`, [['Tschüss!', leave, 'yes']]);
+    say(ok ? `Richtig, ${job.answers[job.right]}! Danke! Du bekommst ${fmt(n)} Münzen.` : `Fast! Richtig ist: ${job.answers[job.right]}. Für deine Hilfe gibt es trotzdem ${fmt(n)} Münzen.`, ok ? more(n, 'Tschüss!') : [['Tschüss!', leave, 'yes']]);
   }
   function begin() {
     visit.run = true; visit.left = visit.job.secs; visit.have = 0; visit.base = levels(); talk(false);
-    if (visit.job.kind === 'clean') { site.waste.forEach((o) => { o.visible = true; }); eye.x = 0; eye.z = 25; eye.zoom = 0.75; clamp(); } else home(HOME);
+    if (visit.job.kind === 'clean') { site.waste.forEach((o) => { o.visible = true; }); eye.x = 0; eye.z = 25; eye.zoom = 0.75; clamp(); }
+    else if (visit.job.kind === 'fire') { site.help(); audio.fx('siren'); const f = site.flames[1].position; eye.x = f.x - Math.sign(f.x) * 2; eye.z = f.z + 1; eye.zoom = 0.5; clamp(); }
+    else if (visit.job.kind === 'chase') { visit.run = site.chase(); audio.fx('siren'); eye.zoom = 0.6; if (!visit.run) return leave(); }
+    else home(HOME);
     writeJob();
   }
   function writeJob() { put($('jobtext'), visit.job.text); put($('jobnum'), `${visit.have}/${visit.job.need}`); put($('jobtime'), `${Math.ceil(visit.left)} s`); $('jobfill').style.transform = `scaleX(${visit.left / visit.job.secs})`; }
+  // Kleine Belohnung sofort, der große Teil nur mit Werbung
+  const more = (n, bye) => [[`Mal 5 (Werbung)`, () => ad(`${fmt(n * 4)} Münzen zusätzlich`, () => { give(n * 4); say(`Noch einmal ${fmt(n * 4)} Münzen für dich. Danke, ${save.name}!`, [['Tschüss!', leave, 'yes']]); }), 'yes'], [bye, leave]];
+  let spray = 0, hitAt = -9;
+  const WATER = ['#9fdcff', '#5fb8ff', '#ffffff'];
+  function douse(f) { f.visible = false; visit.have++; audio.fx('hazard'); vibrate(10); bits.burst(f.position.clone(), WATER, 22, 1, 5); writeJob(); }
+  function hit() { if (!visit?.run || !site.thief || t0 - hitAt < 0.25) return; hitAt = t0; visit.have++; site.thief.speed += 0.35; audio.wake(); audio.fx('split'); vibrate(15); bits.burst(site.spot('thief').setY(1), party, 16, 1, 5); writeJob(); }
   function stepVisit(dt) {
-    if (tour.on || !$('box').hidden || sheetNow) return;
+    if (naming || tour.on || !$('box').hidden || sheetNow) return;
     if (!visit) { if (save.tour && (wait -= dt) <= 0) come(); return; }
     if (talking) return;
     visit.left -= dt; if (!visit.run) { if (visit.left <= 0) leave(); return; }
-    if (visit.job.kind === 'grow') visit.have = Math.min(visit.job.need, levels() - visit.base); writeJob();
-    if (visit.have >= visit.job.need) { const n = prize(); give(n); audio.fx('land'); vibrate(40); visit.run = false; talk(true); pick(''); say(`Super gemacht, vielen Dank! Hier sind ${fmt(n)} Münzen.`, [['Gern geschehen!', leave, 'yes']]); }
-    else if (visit.left <= 0) { visit.run = false; talk(true); pick(''); site.waste.forEach((o) => { o.visible = false; }); say('Schade, die Zeit ist um. Beim nächsten Mal klappt es bestimmt!', [['Bis bald!', leave, 'yes']]); }
+    if (visit.job.kind === 'grow') visit.have = Math.min(visit.job.need, levels() - visit.base);
+    if (visit.job.kind === 'fire' && site.engineThere() && (spray += dt) > 3) { spray = 0; const f = site.flames.find((q) => q.visible); if (f) { bits.burst(site.engineAt().clone(), WATER, 14, 1, 6); douse(f); } }
+    if (visit.job.kind === 'chase' && !dragging) { const p = site.spot('thief'); eye.x = p.x; eye.z = p.z; clamp(); }
+    writeJob();
+    if (visit.have >= visit.job.need) { const n = prize(), what = { fire: 'Das Feuer ist aus! ', chase: 'Wir haben ihn! ' }[visit.job.kind] || ''; give(n); audio.fx('land'); vibrate(40); visit.run = false; if (what) site.endChase(); talk(true); pick(''); say(`${what}Super gemacht, ${save.name}, vielen Dank! Hier sind ${fmt(n)} Münzen.`, more(n, 'Gern geschehen!')); }
+    else if (visit.left <= 0) { visit.run = false; talk(true); pick(''); site.waste.forEach((o) => { o.visible = false; }); site.endChase(); site.endFire(); say('Schade, die Zeit ist um. Beim nächsten Mal klappt es bestimmt!', [['Bis bald!', leave, 'yes']]); }
   }
   function collect(x, y) {
-    if (!visit?.run || visit.job.kind !== 'clean') return false;
-    let best = null, d = 44; for (const o of site.waste) { if (!o.visible) continue; const [a, b] = screen(o.position.clone()), q = Math.hypot(a - x, b - y); if (q < d) { d = q; best = o; } }
-    if (!best) return true; best.visible = false; visit.have++; audio.wake(); audio.fx('cash'); vibrate(10); bits.burst(best.position.clone().setY(0.6), party, 14, 0.9, 5); writeJob(); return true;
+    if (!visit?.run || !['clean', 'fire', 'chase'].includes(visit.job.kind)) return false;
+    if (visit.job.kind === 'chase') { const [a, b] = screen(site.spot('thief').setY(0.6)); if (Math.hypot(a - x, b - y) < 60) hit(); return true; }
+    const fire = visit.job.kind === 'fire';
+    let best = null, d = 44; for (const o of fire ? site.flames : site.waste) { if (!o.visible) continue; const [a, b] = screen(o.position.clone()), q = Math.hypot(a - x, b - y); if (q < d) { d = q; best = o; } }
+    if (!best) return true; if (fire) { audio.wake(); douse(best); return true; } best.visible = false; visit.have++; audio.wake(); audio.fx('cash'); vibrate(10); bits.burst(best.position.clone().setY(0.6), party, 14, 0.9, 5); writeJob(); return true;
   }
   $('visit').onclick = () => { audio.wake(); meet(); };
-  $('talkshut').onclick = () => { audio.fx('tap'); const said = $('talkbtns').children.length === 1; if (said) leave(); else talk(false); };
+  $('talkshut').onclick = () => { audio.fx('tap'); if (visit.said) leave(); else talk(false); };
+
+  // ---- Name des Spielers ----
+  let naming = false;
+  function askName() { naming = true; $('namebox').hidden = false; $('nameinput').value = save.name; $('nameok').disabled = !save.name; $('nameinput').focus({ preventScroll: true }); }
+  $('nameinput').oninput = () => { $('nameok').disabled = !I.cleanName($('nameinput').value); };
+  $('nameform').onsubmit = (e) => {
+    e.preventDefault(); const n = I.cleanName($('nameinput').value); if (!n) return;
+    save.name = n; store(); naming = false; $('nameinput').blur(); $('namebox').hidden = true; scrollTo(0, 0); audio.wake(); audio.fx('land'); site.refresh(save); if (!save.tour && !tour.on) tour.start();
+  };
 
   // ---- Reiter ----
   function home(z) { eye.x = 0; eye.z = z; eye.zoom = 1; }
@@ -251,7 +283,7 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
   site.refresh(save);
   return {
     come, get visit() { return visit; }, tour,
-    site, eye, ad, sheet, busy: () => !$('box').hidden,
+    site, eye, ad, sheet, busy: () => naming || !$('box').hidden,
     // Verdienst läuft immer, auch während einer Sonderschicht
     step(dt) {
       const now = Date.now(), gap = now - save.since;
@@ -263,13 +295,13 @@ export function createTycoon({ save, store, audio, camera, scene, shadows, bits,
       t0 += dt; if ((saved += dt) > 5) { saved = 0; store(); }
     },
     open() {
-      site.scene.add(bits.mesh); site.refresh(save); $('site').hidden = $('tags').hidden = false; sheet(''); pick(''); top(); if (!save.tour && !tour.on) tour.start();
+      site.scene.add(bits.mesh); site.refresh(save); $('site').hidden = $('tags').hidden = false; sheet(''); pick(''); top(); if (!save.name) askName(); else if (!save.tour && !tour.on) tour.start();
       Object.assign(eye, { x: 0, z: HOME, zoom: 1 }); showVisit(); pose(); camera.position.copy(wantP); if (!calm) camera.position.add(V(0, 20, 12)); look.copy(wantL);
     },
     close() { $('site').hidden = $('tags').hidden = true; sheet(''); },
     update(dt, t) {
       site.update(dt, t, eye); move(dt); placeTags(); stepVisit(dt); if ($('box').hidden) tour.update(dt);
-      if ((clock += dt) > 0.2) { clock = 0; writeTags(); writePanel(); top(); if (sheetNow) for (const b of $('list').querySelectorAll('[data-p]')) b.disabled = save.coins < +b.dataset.p; if (away && $('box').hidden) welcome(); }
+      if ((clock += dt) > 0.2) { clock = 0; writeTags(); writePanel(); top(); if (sheetNow) for (const b of $('list').querySelectorAll('[data-p]')) b.disabled = save.coins < +b.dataset.p; if (away && $('box').hidden && !naming) welcome(); }
     },
   };
 }

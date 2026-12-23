@@ -81,3 +81,10 @@ test('kaputte und alte Spielstände werden sicher gelesen', () => {
 test('große Zahlen bleiben lesbar', () => {
   assert.equal(I.fmt(12345), '12.345'); assert.equal(I.fmt(1.5e6), '1,5 Mio.'); assert.equal(I.fmt(2.345e12), '2,34 Bio.');
 });
+test('Name: wird gesäubert, gekürzt und bleibt gespeichert', () => {
+  const I2 = require('../idle.js');
+  assert.equal(I2.cleanName('  Max\n  Muster  '), 'Max Muster');
+  assert.equal(I2.cleanName('   '), ''); assert.equal(I2.cleanName(5), '');
+  assert.equal([...I2.cleanName('😀'.repeat(30))].length, 14);
+  assert.equal(I2.tidy({ v: 3, name: 'Ayşe' }, 1).name, 'Ayşe'); assert.equal(I2.tidy({ v: 3 }, 1).name, '');
+});

@@ -129,6 +129,7 @@ export function createAudio() {
     won() { [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => mallet(n, ac.currentTime + 0.1 + i * 0.085, 0.28, fx, 0.9)); play('bell', { vol: 0.35, at: 0.75 }); },
     land() { play('slam', { vol: 0.7, rate: 0.7 }); play('bell', { vol: 0.3, at: 0.05, rate: 1.2 }); },
     lost() { [67, 64, 60, 55].forEach((n, i) => mallet(n, ac.currentTime + i * 0.16, 0.26, fx, 0.6)); },
+    siren() { for (let i = 0; i < 6; i++) { const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + i * 0.42; o.type = 'sawtooth'; o.frequency.value = i % 2 ? 585 : 440; f.frequency.value = 1300; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.03); g.gain.setValueAtTime(0.07, t + 0.36); g.gain.linearRampToValueAtTime(0.0001, t + 0.42); o.connect(f).connect(g); g.connect(fx); g.connect(room); o.start(t); o.stop(t + 0.44); } },
     tap() { mallet(76, ac.currentTime, 0.18, fx, 0.2); },
   };
 

@@ -160,6 +160,13 @@ button:focus-visible { outline: 3px solid #1769c2; outline-offset: 2px; }
 #coach { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; } #coach.info { pointer-events: auto; }
 #ring { position: absolute; left: 0; top: 0; border-radius: 18px; border: 4px solid var(--sun); box-shadow: 0 0 0 3000px #2b1b3d99; animation: glow .6s ease-in-out infinite alternate; }
 #bubble.side { width: 300px; }
+#namebox { position: fixed; inset: 0; z-index: 4; padding: max(24px, 9vh) 20px 20px; overflow-y: auto; background: #2b1b3db3; pointer-events: auto; }
+#nameform { width: min(100%, 380px); margin: 0 auto; display: grid; gap: 12px; padding: 22px 18px; text-align: center; background: var(--paper); border-radius: 26px; }
+#nameface { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; border: 3px solid #fff; background: radial-gradient(circle at 50% 42%, #f2c29b 0 34%, #1b9e45 36%); }
+#nameinput { width: 100%; min-height: 58px; padding: 8px 14px; text-align: center; font: 800 22px/1.2 Nunito, system-ui, sans-serif; color: var(--ink); background: #fff; border: 3px solid #a08a62; border-radius: 16px; user-select: text; -webkit-user-select: text; }
+#nameinput:focus { outline: none; border-color: #13803f; } #nameinput::placeholder { color: #75654a; opacity: 1; }
+#nameok { background: #13803f; box-shadow: 0 5px 0 #0b5227; } #nameok:disabled { color: #6d5a45; background: #e2d3b0; box-shadow: none; }
+@media (max-height: 500px) { #namebox { padding-top: 10px; } #nameform { gap: 6px; padding: 10px 18px; } #nameface { display: none; } #nameinput { min-height: 46px; } }
 @keyframes shine { to { background: #1faa55; } }
 @keyframes glow { to { border-color: #fff; } }
 #bubble { position: absolute; left: 50%; top: 0; width: min(100% - 24px, 400px); display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; padding: 14px 16px; pointer-events: auto; background: #fff; border-radius: 24px; box-shadow: 0 6px 0 #2b1b3d; }

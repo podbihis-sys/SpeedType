@@ -4,7 +4,7 @@ export function createTour({ save, store, audio, tags, pick, sheet, focus, home,
   const need = (n) => { if (save.coins < n) give(n - Math.floor(save.coins)); };
   // at: Element oder Schild zum Hervorheben, done: Schritt endet von selbst, sonst mit „Weiter“
   const STEPS = [
-    { text: 'Willkommen auf deinem Recyclinghof! Ich bin Mia und zeige dir kurz, was es hier alles gibt.', go: () => home(spots.HOME), next: 'Los geht’s' },
+    { text: () => `Hallo ${save.name}! Willkommen auf deinem Recyclinghof! Ich bin Mia und zeige dir kurz, was es hier alles gibt.`, go: () => home(spots.HOME), next: 'Los geht’s' },
     { text: 'Das ist deine Sortierhalle. Tippe auf das Schild, dann läuft das Band und der Müll wird sortiert.', at: () => tags.get('sort'), go: () => { focus('sort', 0.62); base = save.earned; }, done: () => save.earned > base },
     { text: 'Deine ersten Münzen! Ich lege noch welche dazu. Baue die Halle zweimal aus, dann verdient sie mehr.', at: () => $('build'), go: () => { need(40); focus('sort', 0.62); pick('sort'); base = save.halls.sort; }, done: () => save.halls.sort >= base + 2 },
     { text: 'Jetzt ein Automat: Roboterarme sortieren dann allein, auch wenn du weg bist.', at: () => $('robot'), go: () => { need(100); focus('sort', 0.62); pick('sort'); }, done: () => save.auto.sort },
@@ -14,14 +14,14 @@ export function createTour({ save, store, audio, tags, pick, sheet, focus, home,
     { text: 'In der Schicht sortierst du selbst und verdienst viele Münzen auf einmal.', at: () => $('tabshift') },
     { text: 'Damit verdienst du 2 Stunden lang doppelt.', at: () => $('boost') },
     { text: 'Mit der Karte siehst du die ganze Stadt. Mit zwei Fingern kannst du zoomen.', at: () => $('map') },
-    { text: 'Ab und zu braucht jemand deine Hilfe. Dann erscheint oben eine Nachricht. Tippe darauf und du bist direkt bei der Person.', go: () => home(spots.HOME) },
+    { text: 'Ab und zu kommen Investoren mit Geld oder jemand braucht deine Hilfe. Dann erscheint oben eine Nachricht. Tippe darauf und du bist direkt bei der Person.', go: () => home(spots.HOME) },
     { text: 'Hier steht immer dein nächstes Ziel. Wenn es grün ist, hol dir die Belohnung. Viel Spaß!', at: () => $('quest'), next: 'Spielen' },
   ];
   let i = -1, base = 0, lost = 0, shown = 0;
   function show(k) {
     i = k; lost = 0; shown = 0; const s = STEPS[k]; $('coach').hidden = !s;
     if (!s) { i = -1; save.tour = true; store(); pick(''); home(spots.HOME); return; }
-    s.go?.(); $('coach').classList.toggle('info', !s.done); $('coachtext').textContent = s.text; $('coachstep').textContent = `${k + 1} von ${STEPS.length}`;
+    s.go?.(); $('coach').classList.toggle('info', !s.done); $('coachtext').textContent = typeof s.text === 'function' ? s.text() : s.text; $('coachstep').textContent = `${k + 1} von ${STEPS.length}`;
     $('coachnext').hidden = !!s.done; $('coachnext').textContent = s.next || 'Weiter'; rewrite(); place();
   }
   function place() {

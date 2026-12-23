@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import * as M from './models.js';
 import { makeDeco } from './deco.js';
+import * as C from './city.js';
 import { createTraffic, lot, LOT, LINES, COLS, STREET, PITCH, ROWS, FRONT, PARK_END, RING, SPOTS, TRASH } from './map.js';
 
 const { HALLS, PER_LAND, LANDS, DECO, look, decoLook } = window.Idle;
@@ -109,9 +110,10 @@ export function createSite(environment, shadows, save) {
   still(road, false); still(line, false);
 
   // ---- Stadt und Bäume ringsum ----
-  const town = [], tree = (x, z, k, i) => town.push([new THREE.CylinderGeometry(0.16 * k, 0.22 * k, 1.1 * k, 6), '#8a5a34', [x, 0.5 * k, z]], ...(i % 3 ? [[new THREE.IcosahedronGeometry(1 * k, 1), ['#2fbf5f', '#25a854', '#48d276'][i % 3], [x, 1.8 * k, z]]] : [[new THREE.ConeGeometry(0.95 * k, 2.4 * k, 8), '#25a854', [x, 2 * k, z]]]));
+  const homes = [], town = [], tree = (x, z, k, i) => town.push([new THREE.CylinderGeometry(0.16 * k, 0.22 * k, 1.1 * k, 6), '#8a5a34', [x, 0.5 * k, z]], ...(i % 3 ? [[new THREE.IcosahedronGeometry(1 * k, 1), ['#2fbf5f', '#25a854', '#48d276'][i % 3], [x, 1.8 * k, z]]] : [[new THREE.ConeGeometry(0.95 * k, 2.4 * k, 8), '#25a854', [x, 2 * k, z]]]));
   let n0 = 0;
   for (let k = -3; k < ROWS; k++) for (const q of [-1, 1]) for (const c of [0, 1, 2]) {
+    if (c === 0 && k >= 0 && k < 3) homes.push({ x: q * 21.6, z: -k * PITCH - 2, q, k, h: 2.6 + Math.floor(rnd(n0 + 8) * 4) * 1.3 });
     const z = k < 0 ? 17.5 + (k + 3) * 11.5 : -k * PITCH, x = q * (21.6 + c * 7.6); n0++;
     town.push(...house(x, z - 2, n0)); tree(x + 3.6, z + 3.4, 0.9 + rnd(n0) * 0.4, n0); if (k >= 0) tree(x - 1, z + 4.2, 0.7, n0 + 1);
   }
@@ -127,7 +129,19 @@ export function createSite(environment, shadows, save) {
   ring(1.05, -1.05, '#ead9a8', 0.045); ring(0.95, 0.08, '#d9785f', 0.055); // innen Fußweg, außen Radweg
   still([[cube(2.4, 0.05, 6), '#ead9a8', [0, 0.02, 12.7]], [cube(2.4, 0.05, 4), '#ead9a8', [0, 0.02, 40.2]], [cube(3.4, 0.05, 1.3), '#ead9a8', [-10.5, 0.02, 24]], [cube(3.4, 0.05, 1.3), '#ead9a8', [10.5, 0.02, 24]]], false);
   still([...[-1, 1].flatMap((q) => [...Array.from({ length: 19 }, (_, i) => [box(0.6, 0.75, 1.75, 0.2), i % 2 ? '#2fae57' : '#28a04e', [q * 13.6, 0.35, 10.6 + i * 1.92]]), ...Array.from({ length: 6 }, (_, i) => [box(1.85, 0.75, 0.6, 0.2), i % 2 ? '#2fae57' : '#28a04e', [q * (3 + i * 1.95), 0.35, 9.9]])]), ...Array.from({ length: 14 }, (_, i) => [box(1.85, 0.6, 0.6, 0.2), i % 2 ? '#2fae57' : '#28a04e', [-12.7 + i * 1.95, 0.3, 45.6]])]);
-  scene.add(mesh([...[-1, 1].flatMap((q) => [[box(0.45, 2.7, 0.45, 0.08), '#17904f', [q * 1.6, 1.35, 9.9]], [ball(0.3, 14), '#ffc21a', [q * 1.6, 2.9, 9.9]]]), [box(3.7, 0.55, 0.26, 0.1), '#17904f', [0, 2.45, 9.9]], [torus(0.36, 0.11, 3), '#ffffff', [0, 2.45, 10.1], [0, 0, 0.52]]]));
+  scene.add(mesh([...[-1, 1].flatMap((q) => [[box(0.45, 2.7, 0.45, 0.08), '#17904f', [q * 1.6, 1.35, 9.9]], [ball(0.3, 14), '#ffc21a', [q * 1.6, 2.9, 9.9]]]), [box(6.4, 1.5, 0.26, 0.12), '#ffffff', [0, 3.5, 9.9]], [box(6.1, 1.2, 0.3, 0.1), '#17904f', [0, 3.5, 9.92]]]));
+  // Schild über dem Parktor mit dem Namen des Spielers
+  const board = document.createElement('canvas'); board.width = 768; board.height = 148;
+  const boardTex = new THREE.CanvasTexture(board); boardTex.colorSpace = THREE.SRGBColorSpace; boardTex.anisotropy = 4;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.156), new THREE.MeshBasicMaterial({ map: boardTex })); sign.position.set(0, 3.5, 10.09); scene.add(sign);
+  let signed = null;
+  function writeSign(name) {
+    if (signed === name) return; signed = name; const c = board.getContext('2d'), text = name ? `Park von ${name}` : 'Stadtpark'; let size = 92;
+    c.fillStyle = '#17904f'; c.fillRect(0, 0, 768, 148); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    do c.font = `400 ${size}px "Lilita One", "Arial Black", sans-serif`; while (c.measureText(text).width > 730 && (size -= 4) > 30);
+    c.fillText(text, 384, 78); boardTex.needsUpdate = true;
+  }
+  document.fonts?.load('92px "Lilita One"').then(() => { const n = signed; signed = null; if (n !== null) { writeSign(n); plane.userData.write(plane.userData.text); } }).catch(() => {});
 
   // Parkteile: jede Stufe bringt einen weiteren Standort, ab bestimmten Stufen ein neues Aussehen
   const deco = DECO.map((_, i) => ({ i, list: [], key: '', pop: 1, n: 0, p: new THREE.Vector3(SPOTS[i][0][0], 0, SPOTS[i][0][1]), h: [1.9, 4.2, 4, 2.2, 3.4, 4.4, 1.8, 6.9, 4, 7][i] }));
@@ -171,6 +185,13 @@ export function createSite(environment, shadows, save) {
   const net = createTraffic(), cars = [], drive = (o, len, speed) => { const c = net.add(len, speed); if (!c) return null; c.o = o; scene.add(o); cars.push(c); return c; };
   ['#e9442c', '#ffbf1f', '#5fd0ff', '#ffffff', '#7a5cf0', '#23b567', '#ff7ab0'].forEach((c) => drive(car(c), 2.1, 3.6 + rnd(c.length + cars.length) * 0.8));
   [['#ff3f7a', '#f2c29b', '#1f9fd8'], ['#1f9fd8', '#8d5a3b', '#ffbf1f'], ['#23b567', '#e3a878', '#a35bff'], ['#ffbf1f', '#f2c29b', '#e9442c']].forEach((a) => drive(rider(...a), 1.7, 2.7));
+  const beat = [[C.police(), 2.1, 3.8], [C.fireTruck(), 3.4, 3.2], [C.ambulance(), 2.5, 3.6]].map((a) => drive(...a)), [cop, engine] = beat;
+  const lamps = C.makeLights(net, scene);
+  // Luftverkehr und Einsätze
+  const heli = C.heli(), plane = C.plane(); heli.scale.setScalar(0.85); scene.add(heli, plane); heli.position.set(20, 11, -10); let air = 0, thief = null, blaze = null, followed = null;
+  const flames = Array.from({ length: 8 }, (_, i) => { const f = C.flame(i); f.visible = false; scene.add(f); return f; });
+  // Straßenstück vor einem Haus: rechts geht es nach hinten, links nach vorn
+  const before = (h) => net.edges.find((e) => Math.abs(e.p[0] - h.q * 15.4) < 0.1 && e.d[1] === -h.q && Math.abs(e.p[1] + e.d[1] * e.L / 2 - (FRONT - (h.k + 0.5) * PITCH)) < 0.5);
   let fleet = 0;
   // ---- Leute: Spaziergänger, Radfahrer im Park, Sitzende ----
   const folk = [['#ff3f7a', '#f2c29b'], ['#2f86ea', '#8d5a3b'], ['#ffd02e', '#e3a878'], ['#23b567', '#f2c29b'], ['#a35bff', '#8d5a3b'], ['#ff8f1c', '#e3a878'], ['#19b3c9', '#f2c29b'], ['#e9442c', '#c98d62']];
@@ -188,12 +209,12 @@ export function createSite(environment, shadows, save) {
   const smoke = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, roughness: 1 })); m.visible = false; scene.add(m); return m; });
   let land = 0;
   const isDeco = (id) => id.startsWith('deco'), landSpot = (id) => new THREE.Vector3(0, 0, -(+id.slice(4) * 2 + 0.5) * PITCH);
-  const spot = (id) => (id === 'npc' ? npc.position : isDeco(id) ? deco[+id.slice(4)].p : id.startsWith('land') ? landSpot(id) : byId(id).p);
+  const spot = (id) => (id === 'thief' ? new THREE.Vector3(thief?.x || 0, 0, thief?.z || 0) : id === 'npc' ? npc.position : isDeco(id) ? deco[+id.slice(4)].p : id.startsWith('land') ? landSpot(id) : byId(id).p);
   const T = new THREE.Vector3();
   function clearNpc() { if (npc) { scene.remove(npc); npc.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); npc = null; } }
   return {
     scene, sun, spot, waste, plots, deco, cars, walkers, riders,
-    top: (id) => (id === 'npc' ? T.copy(npc.position).setY(2.6) : isDeco(id) ? T.copy(spot(id)).setY(deco[+id.slice(4)].n ? deco[+id.slice(4)].h : 1.3) : id.startsWith('land') ? T.copy(landSpot(id)).setY(1) : T.copy(byId(id).p).add({ x: 0, y: byId(id).h, z: byId(id).n > 0 ? -4.4 : -0.8 })),
+    top: (id) => (id === 'thief' ? T.set(thief?.x || 0, 1.9, thief?.z || 0) : id === 'npc' ? T.copy(npc.position).setY(2.6) : isDeco(id) ? T.copy(spot(id)).setY(deco[+id.slice(4)].n ? deco[+id.slice(4)].h : 1.3) : id.startsWith('land') ? T.copy(landSpot(id)).setY(1) : T.copy(byId(id).p).add({ x: 0, y: byId(id).h, z: byId(id).n > 0 ? -4.4 : -0.8 })),
     bins: (id) => T.copy(byId(id).p).add({ x: 1.8, y: 1.6, z: 0.8 }),
     // Was liegt unter dem Finger?
     at(p, own) {
@@ -203,9 +224,18 @@ export function createSite(environment, shadows, save) {
     },
     select(id) { const b = byId(id); mark.visible = !!b; if (b) mark.position.copy(b.p).add({ x: 0, y: 0.03, z: -0.5 }); },
     person(look3, x, z) { clearNpc(); if (!look3) return; npc = M.person(look3[1], look3[2]); npc.position.set(x, 0.06, z); npc.scale.setScalar(1.35); scene.add(npc); },
+    flames, homes, get thief() { return thief; },
+    // Feuer in einem Wohnhaus: gibt den Platz für die Feuerwehrfrau zurück
+    fire(i) { blaze = homes[i % homes.length]; const { x, z, h } = blaze; flames.forEach((f, k) => { f.visible = true; f.position.set(x + [-1.5, 0, 1.5, -1.5, 0, 1.5, -0.8, 0.8][k], k < 6 ? 1.3 + Math.floor(k / 3) * 1.4 : h + 1, z + (k < 6 ? 2.7 : 1.6)); }); return [x - blaze.q * 3.1, z + 3.2]; },
+    help() { net.send(engine, before(blaze), true); },
+    engineThere: () => !!blaze && engine.e === before(blaze) && !engine.curve && Math.abs(engine.s - engine.e.L / 2) < 1.5,
+    engineAt: () => T.set(engine.x, 1.7, engine.z), endFire() { blaze = null; flames.forEach((f) => { f.visible = false; }); net.send(engine, null); },
+    chase() { thief ||= drive(C.sedan('#2a2433', '#ff7a12'), 2.1, 2.6); return !!thief; },
+    endChase() { if (thief) { net.remove(thief); cars.splice(cars.indexOf(thief), 1); scene.remove(thief.o); thief.o.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); thief = null; } net.send(cop, null); followed = null; },
+    signBox: () => [T.set(-3.2, 4.3, 10).clone(), T.set(3.2, 2.75, 10).clone()],
     hasPerson: () => !!npc,
     refresh(save, fresh) {
-      land = save.land;
+      land = save.land; writeSign(save.name); if (plane.userData.name !== save.name) { plane.userData.name = save.name; plane.userData.write(plane.userData.text = save.name ? `${save.name} räumt die Stadt auf!` : 'Recycling-Chaos'); }
       deco.forEach((d, i) => { const was = d.key; plant(d, save.deco[i]); if (`deco${i}` === fresh) d.pop = was === d.key ? 0.35 : 0; });
       plots.forEach((b, i) => {
         const own = i < (land + 1) * PER_LAND, n = look(save.halls[b.id]);
@@ -236,13 +266,22 @@ export function createSite(environment, shadows, save) {
         b.bots.forEach((a, i) => { a.visible = auto; a.userData.arm.rotation.set(-0.15 - grab * 0.35, Math.sin(t * 2.4 + i * 2) * 0.55, 0); });
         b.arms.forEach((a, i) => { a.rotation.y = Math.sin(t * 1.5 + i) * 0.9; a.rotation.x = Math.sin(t * 2.3 + i * 2) * 0.12; });
       }
+      if (thief && thief.e !== followed) { followed = thief.e; net.send(cop, thief.e); }
+      lamps(); for (const c of beat) if (c) C.blink(c.o, c.siren, t);
+      // Hubschrauber: Rundflug, bei einer Verfolgung über dem Auto, bei Feuer am Haus
+      air += dt * 0.16; const aim = thief ? [thief.x + 4, 7, thief.z - 4.5] : blaze ? [blaze.x - blaze.q * 3, 12, blaze.z - 5] : [Math.sin(air) * 25, 11.5, -14 + Math.cos(air * 0.7) * 40], hx = aim[0] - heli.position.x, hz = aim[2] - heli.position.z, away = Math.hypot(hx, hz);
+      if (away > 0.05) { const go = Math.min(away, dt * Math.min(12, 1 + away * 1.4)); heli.position.x += hx / away * go; heli.position.z += hz / away * go; let turn = Math.atan2(-hz, hx) - heli.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); if (away > 0.6) heli.rotation.y += turn * Math.min(1, dt * 2.5); }
+      heli.position.y += (aim[1] + Math.sin(t * 1.3) * 0.25 - heli.position.y) * Math.min(1, dt * 1.5); heli.userData.rotor.rotation.y = t * 23; C.blink(heli, !!(thief || blaze), t);
+      // Flugzeug mit Banner: alle 40 Sekunden, jedes Mal über eine andere Straße
+      const lane = Math.floor(t / 40), px = (t % 40) * 8 - 75; plane.visible = px < 85; plane.position.set(px, 13.5 + Math.sin(t) * 0.3, [16, -9, 33, -26][lane % 4]); plane.rotation.x = Math.sin(t * 0.8) * 0.06;
+      flames.forEach((f, i) => { if (f.visible) f.scale.set(1 + Math.sin(t * 9 + i * 2) * 0.14, 1 + Math.sin(t * 13 + i) * 0.22, 1); });
       net.step(Math.min(dt, 0.1)); for (const c of cars) { c.o.position.set(c.x, 0.05, c.z); c.o.rotation.y = c.a; }
       walkers.forEach((m, i) => { stroll(m, t * 0.95 + i * lap / walkers.length, -0.55, Math.PI / 2); m.position.y += Math.abs(Math.sin(t * 7 + i)) * 0.07; });
       const many = Math.min(riders.length, Math.ceil(save.deco[3] / 2)); riders.forEach((m, i) => { m.visible = i < many; if (m.visible) stroll(m, t * 2.6 + i * lap / many, 0.52, 0); });
       sitters.forEach((m, i) => { const q = SPOTS[0][i * 2]; m.visible = save.deco[0] > i * 2; const ry = q[3] || 0; m.position.set(q[0] + Math.sin(ry) * 0.12 + 0.35 * Math.cos(ry), 0.34, q[1] + Math.cos(ry) * 0.12); m.rotation.y = ry; });
       if (npc) { npc.position.y = 0.06 + Math.abs(Math.sin(t * 4)) * 0.18; }
       waste.forEach((o, i) => { if (o.visible) o.rotation.y = t * 1.5 + i; });
-      const src = plots.filter((b) => b.g.visible).flatMap((b) => b.steam.map((q) => (b.id === 'melt' ? [b.p.x + q[0] * S, q[1] * S, b.p.z + 1.2 + q[2] * S] : [b.p.x + q[0] * S, q[1] * S, b.p.z + 0.7 + q[2] * S])));
+      const src = blaze ? flames.filter((f) => f.visible).map((f) => [f.position.x, f.position.y + 1, f.position.z]) : plots.filter((b) => b.g.visible).flatMap((b) => b.steam.map((q) => (b.id === 'melt' ? [b.p.x + q[0] * S, q[1] * S, b.p.z + 1.2 + q[2] * S] : [b.p.x + q[0] * S, q[1] * S, b.p.z + 0.7 + q[2] * S])));
       smoke.forEach((m, i) => { const s = src[i % (src.length || 1)]; m.visible = !!s; if (!s) return; const q = (t * 0.25 + i * 0.137) % 1; m.position.set(s[0] + q, s[1] + q * 2.6, s[2]); m.scale.setScalar(0.6 + q * 1.6); m.material.opacity = 0.7 * (1 - q); });
     },
   };

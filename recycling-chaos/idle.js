@@ -133,6 +133,8 @@
   }
 
   const num = (v, lo, hi, d = lo) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  // Spielername: ohne Steuerzeichen und doppelte Leerzeichen, höchstens 14 Zeichen
+  const cleanName = (v) => (typeof v === 'string' ? [...v.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 14).join('').trim() : '');
   // Prüft einen gespeicherten Stand. Ältere Spielstände ohne Idle-Teil fangen hier neu an.
   function tidy(d, now) {
     if (d?.v !== 3) d = {};
@@ -144,7 +146,7 @@
       auto: each((id) => d.auto?.[id] === true), prog: each((id) => num(d.prog?.[id], 0, 0.999)),
       deco: DECO.map((_, i) => num(d.deco?.[i], 0, DECO_MAX) | 0),
       trucks: num(d.trucks, 0, TRUCKS.length - 1) | 0, night: d.night === true, noads: d.noads === true,
-      boost: num(d.boost, 0, now + BOOST_MAX * 3600e3), shifts: num(d.shifts, 0, 1e9) | 0, jobs: num(d.jobs, 0, 1e9) | 0, tour: d.tour === true, quest: num(d.quest, 0, 1e6) | 0,
+      boost: num(d.boost, 0, now + BOOST_MAX * 3600e3), shifts: num(d.shifts, 0, 1e9) | 0, jobs: num(d.jobs, 0, 1e9) | 0, tour: d.tour === true, name: cleanName(d.name), quest: num(d.quest, 0, 1e6) | 0,
       questFor: num(d.questFor, -1, 1e6), questN: num(d.questN, 0, 1e6), since: num(d.since, 0, now, now),
     };
   }
@@ -158,7 +160,7 @@
     return `${(Math.floor(v * 100) / 100).toLocaleString('de-DE', { maximumFractionDigits: v < 10 ? 2 : v < 100 ? 1 : 0 })} ${u[1]}`;
   }
 
-  const api = { HALLS, LANDS, PER_LAND, MILES, LOOKS, TRUCKS, DECO, DECO_LOOKS, DECO_MAX, QUESTS, at, landOf, look, decoLook, nextMile, cost, most, decoBonus, mult, boosted, pay, rate, tap, tick, offline, offlineHours, price, buy, canBoost, boost, quest, reward, claim, tidy, fmt };
+  const api = { HALLS, LANDS, PER_LAND, MILES, LOOKS, TRUCKS, DECO, DECO_LOOKS, DECO_MAX, QUESTS, at, landOf, look, decoLook, nextMile, cost, most, decoBonus, mult, boosted, pay, rate, tap, tick, offline, offlineHours, price, buy, canBoost, boost, quest, reward, claim, tidy, cleanName, fmt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Idle = api;
 })(typeof window !== 'undefined' ? window : globalThis);
