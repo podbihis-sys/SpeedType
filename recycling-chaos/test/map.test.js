@@ -51,3 +51,13 @@ test('Parkteile haben Abstand und liegen neben dem Rundweg', async () => {
     if (all[a].i !== 4) { let near = 99; for (let q = 0; q < 6.3; q += 0.02) near = Math.min(near, Math.hypot(RING.x + Math.cos(q) * RING.rx - x, RING.z + Math.sin(q) * RING.rz - z)); assert.ok(near > 1.3 + all[a].r * 0.45, `Teil ${all[a].i} auf dem Weg: ${near.toFixed(1)}`); }
   }
 });
+test('Parkwege: hängen zusammen, führen an nichts gegen, und Leute nutzen alle Wege', async () => {
+  const { WAYS, SPOTS, createWalkers } = await import('../map.js');
+  const { nodes, links } = WAYS, seen = new Set([0]), todo = [0]; for (const a of todo) for (const b of nodes[a].to) if (!seen.has(b)) { seen.add(b); todo.push(b); }
+  assert.equal(seen.size, nodes.length);
+  const rad = [1.35, 0.6, 2.2, 1.6, 0, 1.7, 1.5, 1.4, 1.6, 1.5];
+  for (const [a, b] of links) for (let k = 0; k <= 1; k += 0.1) { const x = nodes[a].x + (nodes[b].x - nodes[a].x) * k, z = nodes[a].z + (nodes[b].z - nodes[a].z) * k; SPOTS.forEach((l, i) => rad[i] && l.forEach(([sx, sz]) => assert.ok(Math.hypot(x - sx, z - sz) > rad[i] + 0.3, `Weg bei ${x.toFixed(1)}/${z.toFixed(1)} zu nah an Teil ${i}`))); }
+  const w = createWalkers(rngFrom(3)), used = new Set(); for (let i = 0; i < 10; i++) w.add(1); for (let i = 0; i < 5; i++) w.add(2.4, true);
+  for (let i = 0; i < 30 * 600; i++) { w.step(1 / 30); for (const p of w.list) { used.add(Math.min(p.from, p.to) + '-' + Math.max(p.from, p.to)); if (p.bike) assert.notEqual(nodes[p.to].type, 'pond'); assert.ok(Math.abs(p.x) < 14.5 && p.z > 9 && p.z < 43); } }
+  for (const [a, b] of links) assert.ok(used.has(Math.min(a, b) + '-' + Math.max(a, b)), 'Weg nie benutzt');
+});

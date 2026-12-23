@@ -265,7 +265,7 @@ function handle() {
     } else if (e.type === 'split') {
       burst(from.clone().add(V(0, 0.8, 0)), ['#ffffff', '#dfe8ef'], 14, 0.8); note(from.clone().add(V(0, 1.6, 0)), 'Getrennt!', 'gold');
     } else if (e.type === 'won') {
-      save.stars[cur] = Math.max(save.stars[cur] || 0, Logic.stars(s)); save.shifts++; prize(); store();
+      save.stars[cur] = Math.max(save.stars[cur] || 0, Logic.stars(s)); save.shifts++; Idle.tally(save, 'shift'); prize(); store();
       endIn = calm ? 1 : 2.5; const nb = cleared();
       if (nb > built) { built = nb; const g = gifts[built - 1]; g.drop = 0; g.wait = calm ? 0 : 0.8; paintWorld(); }
       audio.mood(0);

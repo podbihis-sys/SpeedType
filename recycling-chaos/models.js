@@ -30,7 +30,7 @@ const rod = (a, b, r) => new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.V
 // Teile: [Form, Farbe, Position, Drehung, Skalierung]
 const O = new THREE.Object3D();
 let swap = {}; // Farbtausch für ausgebaute Parkteile
-export function painted(map, make) { swap = map; try { return make(); } finally { swap = {}; } }
+export function painted(map, make) { const was = swap; swap = { ...was, ...map }; try { return make(); } finally { swap = was; } }
 export function bake(parts) {
   return mergeGeometries(parts.map(([geo, color, p = [0, 0, 0], r = [0, 0, 0], s = 1]) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();

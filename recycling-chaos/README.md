@@ -7,9 +7,10 @@ http://localhost:8000 öffnen (die 3D-Engine Three.js kommt aus dem Netz).
 - `LEAN_CANVAS.md`: Geschäftsidee auf einer Seite
 - `logic.js`: Spielregeln und Leveldaten
 - `models.js`: 3D-Modelle
-- `idle.js`: Idle-Wirtschaft (Hallen, Automaten, Park, Boost, Aufgaben)
+- `idle.js`: Idle-Wirtschaft (Hallen, Automaten, Park, Boost, Ziele, Welten, Nebenaufgaben)
 - `site.js`, `deco.js`: Gelände, Hallen und Parkteile
 - `map.js`: Straßennetz, Park-Standorte und Verkehr, der sich nie berührt
+- `themes.js`: Aussehen der fünf Welten (Stadt, Strand, Wüste, Winter, Mond)
 - `city.js`: Ampeln, Polizei, Feuerwehr, Rettungswagen, Hubschrauber, Flugzeug
 - `tour.js`: Einführung mit Mia, `jobs.js`: Personen mit Aufgaben
 - `tycoon.js`: Bedienung des Hofs, Menüs, Test-Werbung und Test-Shop

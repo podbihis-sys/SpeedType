@@ -10,7 +10,7 @@ export const SPOTS = [
   [[-7.2, 16.6, 0.95], [7.2, 16.6, 0.95], [-1.9, 11.6, 0.95], [1.9, 11.6, 0.95], [-7.2, 37.6, 0.95], [7.2, 37.6, 0.95]],
   [[-11.6, 12.2, 0.85], [10.7, 12.2, 0.85], [-11.6, 40.6, 0.85], [10.7, 40.6, 0.85]],
   [[-11.6, 21.4, 1.15]],
-  [[0, 27, 2.5]],
+  [[0, 27, 1.9]],
   [[-11.6, 33, 1.15]],
   [[-2.9, 20, 1.05], [2.9, 20, 1.05], [-2.9, 34.6, 1.05], [2.9, 34.6, 1.05]],
   [[11.6, 34, 1.1]],
@@ -18,6 +18,44 @@ export const SPOTS = [
   [[0, 43.7, 1]],
 ];
 export const TRASH = [[-5.9, 23.4], [5.9, 23.4], [-6.2, 27], [6.2, 27], [-5.9, 30.6], [5.9, 30.6], [0, 23.2], [0, 31.2]];
+
+// ---- Wegenetz im Park: Rundweg, Weg um den Teich, Verbindungen, Tore und Stichwege ----
+export const POND = { x: 0, z: 27, rx: 5.9, rz: 4.3 };
+export const WAYS = (() => {
+  const nodes = [], links = [], add = (x, z, type) => nodes.push({ x, z, type, to: [] }) - 1;
+  const link = (a, b, type) => { nodes[a].to.push(b); nodes[b].to.push(a); links.push([a, b, type]); };
+  const loop = (r, n, type) => { const l = Array.from({ length: n }, (_, i) => add(r.x + Math.cos(i / n * 2 * Math.PI) * r.rx, r.z + Math.sin(i / n * 2 * Math.PI) * r.rz, type)); l.forEach((a, i) => link(a, l[(i + 1) % n], type)); return l; };
+  const ring = loop(RING, 24, 'ring'), pond = loop(POND, 16, 'pond');
+  for (const [a, b] of [[0, 0], [6, 4], [12, 8], [18, 12]]) link(ring[a], pond[b], 'path');
+  link(ring[18], add(0, 9.7, 'gate'), 'path'); link(ring[13], add(-13.6, 24, 'gate'), 'path'); link(ring[23], add(13.6, 24, 'gate'), 'path');
+  link(ring[6], add(0, 41.4, 'stop'), 'path'); link(ring[10], add(-9.5, 32.9, 'stop'), 'path'); link(ring[2], add(9.7, 33.3, 'stop'), 'path');
+  return { nodes, links };
+})();
+// Leute im Park: biegen an jeder Kreuzung zufällig ab, bleiben mal stehen, gehen durch die Tore hinaus und herein
+export function createWalkers(rng = Math.random) {
+  const N = WAYS.nodes, gates = N.map((n, i) => i).filter((i) => N[i].type === 'gate'), list = [], pick = (l) => l[Math.floor(rng() * l.length)];
+  const ok = (w, i) => !w.bike || ['ring', 'gate'].includes(N[i].type);
+  const next = (w, a, from) => { const l = N[a].to.filter((i) => ok(w, i)), q = l.filter((i) => i !== from); return pick(q.length ? q : l); };
+  return {
+    list,
+    add(speed, bike = false) { const w = { speed, bike, x: 0, z: 0, a: 0, off: bike ? 0.55 : 0.3, s: 0, wait: 0, out: false }; do w.from = Math.floor(rng() * N.length); while (!ok(w, w.from)); w.to = next(w, w.from, -1); [w.x, w.z] = [N[w.from].x, N[w.from].z]; list.push(w); return w; },
+    step(dt) {
+      for (const w of list) {
+        if (w.wait > 0) { w.wait -= dt; if (w.wait <= 0 && w.out) { w.out = false; w.from = pick(gates); w.to = next(w, w.from, -1); w.s = 0; w.x = N[w.from].x; w.z = N[w.from].z; } continue; }
+        let A = N[w.from], B = N[w.to], L = Math.hypot(B.x - A.x, B.z - A.z); w.s += w.speed * dt;
+        if (w.s >= L) {
+          const was = w.from; w.from = w.to; w.s -= L;
+          if (B.type === 'gate') { w.out = true; w.wait = 1 + rng() * 4; continue; }
+          if (!w.bike && (B.type === 'stop' || (B.type === 'pond' && rng() < 0.05))) w.wait = 2 + rng() * 4;
+          w.to = next(w, w.from, was); A = N[w.from]; B = N[w.to]; L = Math.hypot(B.x - A.x, B.z - A.z);
+        }
+        const dx = (B.x - A.x) / L, dz = (B.z - A.z) / L, k = 1 - Math.exp(-dt * 7);
+        w.x += (A.x + dx * w.s - dz * w.off - w.x) * k + dx * w.speed * dt * (1 - k); w.z += (A.z + dz * w.s + dx * w.off - w.z) * k + dz * w.speed * dt * (1 - k);
+        const turn = Math.atan2(-dz, dx) - w.a; w.a += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 6);
+      }
+    },
+  };
+}
 
 const R = 3, IN = 1.6, LANE = 0.75, GAP = 0.7;
 export function createTraffic(rng = Math.random) {

@@ -62,10 +62,10 @@ test('Aufgaben: Belohnung nur nach Erfüllung, Ziel bleibt fest, gehen nie aus',
   Object.assign(w, { earned: 1, coins: 1e200, shifts: 1 });
   while (I.buy(w, 'land')); for (const h of I.HALLS) { I.buy(w, 'hall', h.id); }
   for (let k = 0; k < 60; k++) {
-    const q = I.quest(w); assert.ok(q.text && q.need > 0);
+    const q = I.quest(w); assert.ok(I.questText(w, q) && q.need > 0);
     if (w.quest >= I.QUESTS.length) { I.buy(w, 'hall', 'sort'); assert.equal(I.quest(w).need, q.need); }
     for (let j = 0; j < 400 && I.quest(w).have(w) < I.quest(w).need; j++) {
-      if (q.go in w.halls) { if (/utomat/.test(q.text)) I.buy(w, 'auto', q.go); else I.buy(w, 'hall', q.go); } else if (q.go.startsWith('deco')) I.buy(w, 'deco', +q.go.slice(4)); else I.buy(w, 'truck');
+      if (q.go in w.halls) { if (/utomat/.test(q.text)) I.buy(w, 'auto', q.go); else I.buy(w, 'hall', q.go); } else if (q.go.startsWith('deco')) I.buy(w, 'deco', +q.go.slice(4)); else if (q.go === 'world') I.buy(w, 'world', 1); else I.buy(w, 'truck');
     }
     assert.ok(I.claim(w) > 0, q.text);
   }
