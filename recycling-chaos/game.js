@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as M from './models.js';
+import { createSite } from './site.js';
 import { createAudio } from './audio.js';
 
 const { LEVELS, KINDS, PRESS_TIME } = window.Logic;
@@ -19,6 +20,8 @@ const tidy = (d) => {
     plants: Object.fromEntries(Logic.PLANTS.map((p) => [p.id, Math.min(Logic.PLANT_MAX - 1, Math.max(0, d?.plants?.[p.id] | 0))])),
     trucks: Math.min(Logic.TRUCKS.length - 1, Math.max(0, d?.trucks | 0)),
     managers: Object.fromEntries(Logic.MANAGERS.map((m) => [m.id, d?.managers?.[m.id] === true])),
+    halls: Object.fromEntries(Logic.HALLS.map((h) => [h.id, Math.min(Logic.HALL_MAX, Math.max(0, d?.halls?.[h.id] | 0))])),
+    land: Math.min(Logic.LANDS.length - 1, Math.max(0, d?.land | 0)),
     since: Number.isFinite(d?.since) ? Math.min(d.since, Date.now()) : Date.now(), zone: d?.zone === 1 ? 1 : 0 };
 };
 let save = tidy();
@@ -31,7 +34,7 @@ const levelName = (i) => (i < 10 ? `Level ${i + 1}` : `Level 2-${i - 9}`);
 const lastOf = () => cur % 10 === 9;
 let zone = save.zone;
 
-let mode = 'menu'; // menu | shop | intro | play | pause | end
+let mode = 'menu'; // menu | shop | site | intro | play | pause | end
 let cur = 0, s = null, built = 0, t = 0;
 let world = 0, tinted = -1;
 let endIn = 0, hold = 0, shownAt = 0, shake = 0, turbo = false;
@@ -45,7 +48,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.38;
-$('view').addEventListener('webglcontextrestored', () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; });
+$('view').addEventListener('webglcontextrestored', () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; if (site) site.scene.environment = scene.environment; });
 scene.fog = new THREE.Fog('#ffffff', 42, 100);
 const camera = new THREE.PerspectiveCamera(46, 1, 1, 200);
 const sun = new THREE.DirectionalLight('#fff0d6', 2.1);
@@ -181,7 +184,7 @@ function drop(b, kind, j) { const o = M.item(kind); o.position.copy(slot(j, s.bi
 const N = 220, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.2, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.4 }), N);
 bits.frustumCulled = false; scene.add(bits);
 const bit = Array.from({ length: N }, () => ({ life: 0, p: V(0, 0, 0), v: V(0, 0, 0), r: V(0, 0, 0), s: 1 })); let bi = 0;
-const D = new THREE.Object3D(); D.scale.setScalar(0); D.updateMatrix();
+const D = new THREE.Object3D(); D.scale.setScalar(0); D.updateMatrix(); const D0 = D.matrix.clone();
 for (let i = 0; i < N; i++) { bits.setMatrixAt(i, D.matrix); bits.setColorAt(i, new THREE.Color('#fff')); }
 function burst(p, colors, n, power = 1, up = 4) {
   if (calm) return;
@@ -336,9 +339,18 @@ function moveCamera(dt) {
 const shakeOff = V(0, 0, 0);
 
 // ---- Ablauf ----
+function updateBits(dt) {
+  bits.visible = bit.some((b) => b.life > 0);
+  bit.forEach((b, i) => {
+    if (b.life <= 0) return;
+    b.life -= dt; b.v.y -= 13 * dt; b.p.addScaledVector(b.v, dt); D.position.copy(b.p); D.rotation.set(b.r.x + t * 7, b.r.y + t * 5, b.r.z); D.scale.setScalar(b.life > 0 ? b.s * Math.min(1, b.life * 3) : 0); D.updateMatrix(); bits.setMatrixAt(i, D.matrix);
+  });
+  if (bits.visible) bits.instanceMatrix.needsUpdate = true;
+}
 function update(dt) {
   if (mode === 'pause') { syncBelt(); return; }
   t += dt;
+  if (mode === 'site') { updateBits(dt); site.update(dt, t); moveSite(dt); placeTags(); return; }
   if (mode === 'play') {
     if (hold > 0) hold -= dt; else Logic.step(s, dt);
     if (hold <= 0 && s.status === 'play') {
@@ -370,12 +382,7 @@ function update(dt) {
     if (f.cube) f.o.scale.setScalar(1.25 - Math.abs(q - 0.15) * 0.5);
     if (q >= 1) { scene.remove(f.o); fly.splice(fly.indexOf(f), 1); f.end?.(); }
   }
-  bits.visible = bit.some((b) => b.life > 0);
-  bit.forEach((b, i) => {
-    if (b.life <= 0) return;
-    b.life -= dt; b.v.y -= 13 * dt; b.p.addScaledVector(b.v, dt); D.position.copy(b.p); D.rotation.set(b.r.x + t * 7, b.r.y + t * 5, b.r.z); D.scale.setScalar(b.life > 0 ? b.s * Math.min(1, b.life * 3) : 0); D.updateMatrix(); bits.setMatrixAt(i, D.matrix);
-  });
-  if (bits.visible) bits.instanceMatrix.needsUpdate = true;
+  updateBits(dt);
 
   // Park
   world = calm ? built / 10 : lerp(world, built / 10, Math.min(1, dt * 1.6));
@@ -405,10 +412,10 @@ let last = 0, slow = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000 || 0; last = now;
-  update(Math.min(0.05, raw)); renderer.render(scene, camera);
+  update(Math.min(0.05, raw)); renderer.render(mode === 'site' ? site.scene : scene, camera);
   // Schwächere Handys: Auflösung und danach Schatten herunternehmen
   frames++; if (raw < 0.5 && raw > 1 / 26) slow++; // 30 Bilder/s im Stromsparmodus sind in Ordnung
-  if (frames >= 90) { if (slow > 55 && quality > 1) { quality = quality > 1.5 ? 1.5 : 1; resize(); } else if (slow > 55 && sun.castShadow) sun.castShadow = false; frames = slow = 0; }
+  if (frames >= 90) { if (slow > 55 && quality > 1) { quality = quality > 1.5 ? 1.5 : 1; resize(); } else if (slow > 55 && sun.castShadow) { sun.castShadow = false; if (site) site.sun.castShadow = false; } frames = slow = 0; }
 }
 
 let hudKey = '';
@@ -424,25 +431,31 @@ function show(title, text, go, { stars = -1, levels = false, menu = false, shop 
   $('card').style.animation = 'none'; void $('card').offsetWidth; $('card').style.animation = '';
   $('title').textContent = title; $('text').textContent = text; $('text').hidden = !text; $('go').textContent = go; $('stars').hidden = stars < 0;
   if (stars >= 0) { $('stars').setAttribute('aria-label', `${stars} von 3 Sternen`); $('stars').innerHTML = [0, 1, 2].map((i) => `<b class="${i < stars ? 'on' : ''}">★</b>`).join(''); }
-  $('menu').hidden = !menu; $('levels').hidden = !levels; $('shop').hidden = !shop; $('upgrade').hidden = !offer; $('sound').hidden = shop;
+  $('menu').hidden = !menu; $('levels').hidden = !levels; $('shop').hidden = !shop; $('upgrade').hidden = !offer; $('upgrade').textContent = firmDone() ? 'Dein Gelände' : 'Betrieb'; $('sound').hidden = shop;
   $('coins').hidden = !(shop || offer); money();
   $('worlds').hidden = !levels; for (const b of $('worlds').children) { const z = +b.dataset.z; b.disabled = !unlocked(z); b.setAttribute('aria-pressed', z === zone); }
   $('worlds').lastElementChild.lastElementChild.textContent = unlocked(1) ? 'Recyclinghof' : 'nach Level 3';
   $('collect').hidden = true;
   if (levels) { const open = cleared(); $('levels').innerHTML = LEVELS.slice(0, 10).map((_, k) => [k + zone * 10, k]).map(([i, k]) => `<button data-i="${i}" ${k > open ? 'disabled' : ''} ${i === cur ? 'aria-current="true"' : ''} aria-label="${levelName(i)}, ${save.stars[i] || 0} Sterne">${k + 1}<small>${'★'.repeat(save.stars[i] || 0) || '·'}</small></button>`).join(''); }
 }
-const num = (n) => Math.floor(n).toLocaleString('de-DE');
+const num = (n) => (n < 1e6 ? Math.floor(n).toLocaleString('de-DE') : `${(Math.floor(n / 1e4) / 100).toLocaleString('de-DE')} Mio.`);
+const coinText = (n) => `${num(n)} ${n === 1 ? 'Münze' : 'Münzen'}`;
 const firmDone = () => cleared(1);
 function money() {
   const rate = Logic.income(save, firmDone()), got = Logic.pending(save, firmDone(), Date.now());
   $('coins').textContent = `${num(save.coins)} Münzen${rate ? ` · +${num(rate)} pro Minute` : ''}`;
-  $('collect').hidden = !['menu', 'shop'].includes(mode) || got < 1; $('collect').textContent = `${num(got)} Münzen abholen`;
+  $('collect').hidden = !['menu', 'shop'].includes(mode) || got < 1; $('collect').textContent = `${coinText(got)} abholen`;
+  if (mode === 'site') {
+    $('cash').textContent = num(save.coins); $('rate').textContent = `+${num(rate)} pro Minute`;
+    $('fetch').disabled = got < 1; $('fetch').textContent = got < 1 ? 'Noch nichts verdient' : `${coinText(got)} abholen`;
+    for (const [key, e] of tags) e.classList.toggle('can', !!e.dataset.price && +e.dataset.price <= save.coins);
+  }
 }
-setInterval(() => { if (mode === 'menu' || mode === 'shop') money(); }, 1000);
+setInterval(() => { if (['menu', 'shop', 'site'].includes(mode)) money(); }, 1000);
 function openShop(focus) {
   mode = 'shop';
   const keep = $('card').scrollTop, done = firmDone();
-  show('Dein Betrieb', done ? '' : 'Anlagen, LKW und Manager bekommst du in Welt 2.', 'Fertig', { shop: true }); money();
+  show('Dein Betrieb', done ? '' : 'Dein Gelände mit Hallen, LKW und Managern öffnet nach Level 2-1.', 'Fertig', { shop: true }); money();
   const row = (key, color, name, info, price, lock) => `<li><i style="background:${color}"></i><span>${name}<small>${info}</small></span><button data-m="${key}" ${lock || !price || save.coins < price ? 'disabled' : ''} aria-label="${name}: ${lock || (price ? `kaufen für ${price} Münzen` : 'fertig')}">${lock || (price ? `${num(price)} Münzen` : key.startsWith('manager') ? 'Eingestellt' : 'Voll')}</button></li>`;
   const firm = !done ? '' : `<li class="head">Anlagen</li>${Logic.PLANTS.map((p) => { const n = Logic.plantLevel(save, p, done); return row(`plant:${p.id}`, { paper: '#2f86ea', glass: '#23b567', metal: '#7d8da0', plastic: '#ffbf1f', solar: '#1c4fa8' }[p.id], p.name, n ? `Stufe ${n}, ${p.income * n} pro Minute` : `${p.income} pro Minute`, Logic.plantPrice(save, p), n ? '' : `Level 2-${p.level}`); }).join('')}
     <li class="head">LKW</li>${row('truck:', '#ff8f1c', `${Logic.trucks(save, done)} von 5 LKW`, 'Jeder weitere bringt 25 % mehr', Logic.TRUCKS[1 + save.trucks] || 0)}
@@ -454,6 +467,93 @@ function openShop(focus) {
   if (focus) $('card').scrollTop = keep;
   if (focus) ($('shop').querySelector(`[data-m="${focus}"]:not(:disabled)`) || $('go')).focus({ preventScroll: true });
 }
+
+// ---- Gelände: eigene 3D-Szene zum Wischen und Bauen ----
+let site = null, picked = '', fromSite = false;
+const tags = new Map(), eye = { x: 0, z: -10, zoom: 1 };
+const nearZ = -2, farZ = -44;
+const clampEye = () => { eye.zoom = Math.max(0.5, Math.min(1.25, eye.zoom)); const mx = 9 * Math.max(0, 1.05 - eye.zoom) * 1.6; eye.x = Math.max(-mx, Math.min(mx, eye.x)); eye.z = Math.max(farZ, Math.min(nearZ, eye.z)); };
+function openSite(id = '') {
+  if (!site) { site = createSite(scene.environment, sun.castShadow); makeTags(); }
+  clearFx(); s = null; mode = 'site'; fromSite = false; site.scene.add(bits); site.refresh(save);
+  $('card').hidden = $('hud').hidden = $('bar').hidden = true; $('site').hidden = $('tags').hidden = false;
+  Object.assign(eye, { x: 0, z: -10, zoom: 1 }); sitePose(); camera.position.copy(wantP); if (!calm) camera.position.add(V(0, 22, 14)); look.copy(wantL);
+  pick(id);
+}
+function closeSite() { $('site').hidden = $('tags').hidden = true; scene.add(bits); for (const b of bit) b.life = 0; for (let i = 0; i < N; i++) bits.setMatrixAt(i, D0); bits.instanceMatrix.needsUpdate = true; camera.position.copy(park.p); look.copy(park.l); }
+function sitePose() {
+  const half = Math.tan(camera.fov * Math.PI / 360), d = Math.max(26, Math.min(50, 9.9 / (half * camera.aspect))) * eye.zoom;
+  // Blickpunkt etwas tiefer setzen, weil unten die Leiste liegt
+  wantL.set(eye.x, 0, eye.z + d * 0.14); wantP.set(eye.x, d * 0.78, eye.z + d * 0.14 + d * 0.63);
+}
+function moveSite(dt) {
+  sitePose(); const k = calm ? 1 : 1 - Math.exp(-dt * (dragging ? 22 : 4.5));
+  camera.position.lerp(wantP, k); look.lerp(wantL, k); camera.lookAt(look); camera.updateMatrixWorld();
+}
+function makeTags() {
+  const make = (key) => { const e = document.createElement('button'); e.dataset.k = key; $('tags').append(e); tags.set(key, e); };
+  for (const h of Logic.HALLS) make(h.id);
+  Logic.LANDS.forEach((_, i) => { if (i) make(`land${i}`); });
+}
+function placeTags() {
+  const w = innerWidth, h = innerHeight;
+  for (const [key, e] of tags) {
+    const [x, y] = screen(site.top(key)), on = !e.dataset.off && y > 60 && y < h - 40 && x > -60 && x < w + 60;
+    e.style.visibility = on ? '' : 'hidden'; if (on) e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+const effect = (h, n) => h.income ? `+${num(h.income * n)} pro Minute` : h.boost ? `alles +${Math.round(h.boost * n * 100)} %` : `sammelt ${n} ${n === 1 ? 'Stunde' : 'Stunden'} länger`;
+function pick(id) {
+  picked = id; site.select(id);
+  for (const h of Logic.HALLS) {
+    const e = tags.get(h.id), n = save.halls[h.id], land = Logic.hallLand(h.id), price = Logic.hallPrice(save, h);
+    e.dataset.off = land > save.land ? '1' : ''; e.dataset.price = price || ''; e.className = n ? 'built' : 'free'; e.setAttribute('aria-pressed', id === h.id);
+    e.innerHTML = n ? `${h.name}<small>Stufe ${n}</small>` : `${h.name}<small>${num(price)}</small>`;
+  }
+  Logic.LANDS.forEach((price, i) => { if (!i) return; const e = tags.get(`land${i}`); e.dataset.off = i === save.land + 1 ? '' : '1'; e.dataset.price = price; e.className = 'land'; e.setAttribute('aria-pressed', id === `land${i}`); e.innerHTML = `Neues Land<small>${num(price)}</small>`; });
+  const h = Logic.HALLS.find((q) => q.id === id), land = id.startsWith('land');
+  let name = 'Dein Gelände', info = 'Wische zum Umsehen, tippe zum Bauen.', price = 0, act = '';
+  if (h) {
+    const n = save.halls[id]; name = h.name; price = Logic.hallPrice(save, h); act = n ? 'Ausbauen' : 'Bauen';
+    info = !n ? `Neue Halle: ${effect(h, 1)}` : price ? `Stufe ${n}: ${effect(h, n)}. Danach: ${effect(h, n + 1)}` : `Voll ausgebaut: ${effect(h, n)}`;
+  } else if (land) { name = 'Neues Land'; price = Logic.LANDS[1 + save.land] || 0; act = 'Kaufen'; info = 'Vier neue Bauplätze für größere Hallen.'; }
+  $('plotname').textContent = name; $('plotinfo').textContent = info; $('build').hidden = !id;
+  $('build').disabled = !price || price > save.coins;
+  $('build').textContent = !price ? 'Voll ausgebaut' : price > save.coins ? `Dir fehlen ${num(price - save.coins)} Münzen` : `${act} für ${num(price)} Münzen`;
+  money();
+}
+function choose(id) { audio.wake(); audio.fx('tap'); pick(id); if (!id) return; const p = site.spot(id); eye.z = p.z - 5; if (eye.zoom < 0.9) eye.x = p.x; clampEye(); }
+$('tags').onclick = (e) => { const b = e.target.closest('button'); if (b && !moved) choose(b.dataset.k); };
+$('build').onclick = () => {
+  const id = picked, land = id.startsWith('land'); if (!Logic.buyBiz(save, firmDone(), land ? 'land' : 'hall', id, Date.now())) return pick(id);
+  store(); audio.wake(); audio.fx('land'); vibrate(40);
+  const p = site.spot(id).clone(); site.refresh(save, id); burst(p.setY(1), ['#ffd02e', '#ff3f7a', '#2f86ea', '#23b567', '#e9dcc3'], 110, land ? 3 : 2, 9);
+  pick(land ? '' : id);
+};
+$('fetch').onclick = () => { const got = Logic.collect(save, firmDone(), Date.now()); if (!got) return; store(); audio.wake(); audio.fx('cash'); vibrate(20); burst(V(eye.x, 3, eye.z), ['#ffd02e', '#ffbf1f', '#fff1b0'], 90, 2.4, 10); pick(picked); };
+$('leave').onclick = () => { audio.wake(); audio.fx('tap'); closeSite(); toMenu(); };
+$('team').onclick = () => { audio.wake(); audio.fx('tap'); closeSite(); fromSite = true; openShop(); };
+// Wischen, mit zwei Fingern oder Mausrad zoomen
+const fingers = new Map(); let moved = false, dragging = false, spread = 0;
+const plane = new THREE.Plane(V(0, 1, 0), 0), ray = new THREE.Raycaster();
+for (const el of [$('view'), $('tags')]) el.addEventListener('pointerdown', (e) => { if (mode !== 'site') return; if (!fingers.size) moved = false; fingers.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); spread = 0; });
+addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId); if (!f || mode !== 'site') return;
+  const dx = e.clientX - f[0], dy = e.clientY - f[1]; f[0] = e.clientX; f[1] = e.clientY;
+  if (Math.hypot(f[0] - f[2], f[1] - f[3]) > 9) moved = dragging = true;
+  const per = 2 * Math.tan(camera.fov * Math.PI / 360) * wantP.distanceTo(wantL) / innerHeight;
+  if (fingers.size > 1) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (spread && d > 10) eye.zoom *= spread / d; spread = d; moved = true; }
+  if (moved) { eye.x -= dx * per / fingers.size; eye.z -= dy * per * 1.28 / fingers.size; clampEye(); }
+});
+const lift = (e) => {
+  const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); spread = 0; if (!fingers.size) dragging = false;
+  if (!f || moved || mode !== 'site' || e.type !== 'pointerup' || e.target !== $('view')) return;
+  const r = $('view').getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, camera);
+  const p = ray.ray.intersectPlane(plane, V(0, 0, 0)); choose((p && site.at(p, save.land)) || '');
+};
+addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+$('view').addEventListener('wheel', (e) => { if (mode !== 'site') return; e.preventDefault(); if (e.ctrlKey) eye.zoom *= 1 + e.deltaY * 0.01; else eye.z += e.deltaY * 0.03; clampEye(); }, { passive: false });
+
 function clearFx() { for (const f of fly) scene.remove(f.o); fly = []; endIn = hold = 0; $('notes').textContent = ''; for (const g of gifts) { g.drop = 1; g.wait = 0; } paintWorld(); }
 function toMenu() {
   mode = 'menu'; s = null; built = cleared(); cur = zone * 10 + Math.min(built, 9); clearFx(); setBins(); audio.mood(0);
@@ -475,13 +575,13 @@ function finish() {
 $('card').addEventListener('click', (e) => { if (['end', 'pause'].includes(mode) && performance.now() - shownAt < 450) e.stopPropagation(); }, true);
 $('go').onclick = () => {
   audio.wake(); audio.fx('tap');
-  if (mode === 'menu') intro(cur); else if (mode === 'shop') toMenu(); else if (mode === 'intro') start();
+  if (mode === 'menu') intro(cur); else if (mode === 'shop') { if (fromSite) openSite(); else toMenu(); } else if (mode === 'intro') start();
   else if (mode === 'pause') { resume(); hold = 1; note(V(0, 2.4, 0), 'Bereit?', 'big'); }
   else if (mode === 'end') { if (s.status === 'lost') start(); else if (lastOf()) toMenu(); else intro(cur + 1); }
 };
 $('worlds').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.disabled || +b.dataset.z === zone) return; audio.wake(); audio.fx('tap'); enterZone(+b.dataset.z); store(); toMenu(); };
 $('collect').onclick = () => { if (Logic.collect(save, firmDone(), Date.now())) { store(); audio.wake(); audio.fx('cash'); burst(V(0, 2, -4), ['#ffd02e', '#ffbf1f', '#ffffff'], 50, 1.4, 8); } if (mode === 'shop') openShop('x'); else money(); };
-$('upgrade').onclick = () => { audio.wake(); audio.fx('tap'); clearFx(); s = null; setBins(); openShop(); };
+$('upgrade').onclick = () => { audio.wake(); audio.fx('tap'); if (firmDone()) return openSite(); clearFx(); s = null; setBins(); fromSite = false; openShop(); };
 $('shop').onclick = (e) => { const m = e.target.closest('button')?.dataset.m; if (!m) return; const [type, id] = m.split(':');
   if (type === 'bin' ? Logic.buy(save, id) : Logic.buyBiz(save, firmDone(), type, id, Date.now())) { store(); syncTrucks(); audio.wake(); audio.fx('land'); openShop(m); } };
 $('menu').onclick = toMenu; $('pause').onclick = pause;
@@ -499,6 +599,7 @@ $('view').addEventListener('pointerdown', (e) => {
   handle();
 });
 addEventListener('keydown', (e) => {
+  if (mode === 'site' && e.key === 'Escape') $('leave').click();
   if (e.repeat || mode !== 'play') return; const m = LEVELS[cur].mats[+e.key - 1];
   if (m) Logic.tapBin(s, m);
   else if (e.key === ' ') { e.preventDefault(); const it = s.belt.filter(special).sort((a, b) => b.x - a.x)[0]; if (it) Logic.tapItem(s, it.id); }
@@ -525,5 +626,5 @@ function boot(d) {
 }
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ cur, s, save }));
-window.__debug = { get s() { return s; }, screen, V, beltX, get bins() { return bins; }, get info() { return renderer.info.render; }, audio, FLOOR, BZ, update };
+window.__debug = { get s() { return s; }, screen, V, beltX, get bins() { return bins; }, get info() { return renderer.info.render; }, audio, FLOOR, BZ, update, get site() { return site; }, get mode() { return mode; }, eye };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

@@ -134,7 +134,7 @@ test('voll ausgebaut wird seltener gepresst und bleibt schaffbar', () => {
   }
 });
 
-const firm = (o) => ({ coins: 0, up: {}, plants: {}, trucks: 0, managers: {}, since: 0, ...o });
+const firm = (o) => ({ coins: 0, up: {}, plants: {}, trucks: 0, managers: {}, halls: {}, land: 0, since: 0, ...o });
 
 test('Betrieb verdient über die Zeit, aber nicht unbegrenzt', () => {
   const w = firm(), min = 60000;
@@ -182,4 +182,24 @@ test('Geldsack: antippen bringt Münzen, verpassen kostet nichts', () => {
   put(s, 'cash', 0.999);
   L.step(s, 0.05);
   assert.equal(s.lives, 3);
+});
+
+test('Hallen: nur auf eigenem Land, werden teurer, wirken auf Verdienst und Sammelzeit', () => {
+  const w = firm({ coins: 1e9 });
+  assert.equal(L.buyBiz(w, 0, 'hall', 'sort', 0), false); // Gelände noch zu
+  assert.ok(L.buyBiz(w, 1, 'hall', 'sort', 0));
+  assert.equal(L.income(w, 1), 8);
+  assert.equal(L.buyBiz(w, 1, 'hall', 'shred', 0), false); // Land fehlt
+  assert.ok(L.buyBiz(w, 1, 'land', '', 0));
+  assert.ok(L.buyBiz(w, 1, 'hall', 'shred', 0));
+  assert.equal(L.income(w, 1), 28);
+  assert.ok(L.buyBiz(w, 1, 'hall', 'depot', 0));
+  assert.ok(Math.abs(L.income(w, 1) - 28 * 1.05) < 1e-9);
+  assert.ok(L.buyBiz(w, 1, 'hall', 'rack', 0));
+  assert.equal(L.storeMinutes(w, 1), 180);
+  let last = 0, n = 0;
+  for (;;) { const p = L.hallPrice(w, L.HALLS[0]); if (!L.buyBiz(w, 1, 'hall', 'sort', 0)) break; assert.ok(p > last); last = p; n++; }
+  assert.equal(n, L.HALL_MAX - 1);
+  assert.ok(L.buyBiz(w, 1, 'land', '', 0));
+  assert.equal(L.buyBiz(w, 1, 'land', '', 0), false);
 });

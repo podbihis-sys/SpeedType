@@ -26,7 +26,7 @@
     { n: 30, travel: 4.9, gap: 0.95, ramp: 0.34, cap: 5, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 4, battery: 4, gift: 'Kiosk', from: 'Karton', tip: 'Fast geschafft. Ruhig bleiben.' },
     { n: 36, travel: 4.6, gap: 0.9, ramp: 0.3, cap: 5, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], yogurt: 5, battery: 5, gift: 'Heißluftballon', from: 'Plastiktüten', tip: 'Das große Finale.' },
     // Welt 2: Recyclinghof
-    { n: 22, travel: 5.5, gap: 1.08, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 0, yogurt: 0, gift: 'Müll-LKW', from: 'Altmetall', tip: 'Willkommen auf dem Recyclinghof! Hier verdient dein Betrieb Geld.', perk: 'Dein erster LKW fährt. Mehr kaufst du im Betrieb.' },
+    { n: 22, travel: 5.5, gap: 1.08, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 0, yogurt: 0, gift: 'Müll-LKW', from: 'Altmetall', tip: 'Willkommen auf dem Recyclinghof! Hier verdient dein Betrieb Geld.', perk: 'Dein erster LKW fährt und dein Gelände ist offen. Bau dort Hallen!' },
     { n: 24, travel: 5.4, gap: 1.06, ramp: 0.4, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 2, yogurt: 0, gift: 'Büro', from: 'Karton', tip: 'Mit dem Büro kannst du Manager einstellen.', perk: 'Jetzt kannst du Manager einstellen.' },
     { n: 26, travel: 5.3, gap: 1.04, ramp: 0.38, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 2, yogurt: 2, gift: 'Papierfabrik', from: 'Altpapier', tip: 'Die erste Anlage. Sie verdient auch, wenn du nicht spielst.' },
     { n: 26, travel: 5.2, gap: 1.02, ramp: 0.38, cap: 4, cash: 2, mats: ['plastic', 'metal', 'paper', 'glass'], battery: 3, yogurt: 2, gift: 'Glashütte', from: 'Altglas', tip: 'Mehr Anlagen, mehr Geld.' },
@@ -69,16 +69,38 @@
     { id: 'safety', name: 'Willi Wachsam', job: 'Kümmert sich um Batterien und Becher', price: 900 },
     { id: 'night', name: 'Nora Nacht', job: 'Der Betrieb sammelt 8 statt 2 Stunden', price: 400 },
   ];
+  // ---- Gelände: Hallen auf 12 Bauplätzen, je 4 pro Grundstück ----
+  // income: Münzen je Minute und Stufe, boost: Aufschlag auf alles je Stufe, hours: längere Sammelzeit je Stufe
+  const HALLS = [
+    { id: 'sort', name: 'Sortierhalle', price: 250, income: 8 },
+    { id: 'press', name: 'Presshalle', price: 500, income: 12 },
+    { id: 'rack', name: 'Hochregallager', price: 900, hours: 1 },
+    { id: 'depot', name: 'LKW-Depot', price: 1500, boost: 0.05 },
+    { id: 'shred', name: 'Schredderhalle', price: 9000, income: 20 },
+    { id: 'wash', name: 'Waschanlage', price: 14000, income: 26 },
+    { id: 'melt', name: 'Gießerei', price: 22000, income: 34 },
+    { id: 'bench', name: 'Bankfabrik', price: 32000, income: 42 },
+    { id: 'bike', name: 'Fahrradfabrik', price: 110000, income: 65 },
+    { id: 'robot', name: 'Roboterhalle', price: 170000, income: 85 },
+    { id: 'power', name: 'Kraftwerk', price: 240000, boost: 0.08 },
+    { id: 'ship', name: 'Versandzentrum', price: 320000, income: 120 },
+  ];
+  const HALL_MAX = 5, PER_LAND = 4;
+  const LANDS = [0, 12000, 150000]; // das erste Grundstück gehört dir schon
+  const hallLand = (id) => Math.floor(HALLS.findIndex((h) => h.id === id) / PER_LAND);
+  const hallPrice = (w, h) => { const n = w.halls[h.id] || 0; return n < HALL_MAX ? Math.round(h.price * 3 ** n / 10) * 10 : 0; };
+  const hallSum = (w, key) => HALLS.reduce((a, h) => a + (h[key] || 0) * (w.halls[h.id] || 0), 0);
+
   const plantLevel = (w, p, done) => (done >= p.level ? 1 + (w.plants[p.id] || 0) : 0);
   const plantPrice = (w, p) => (1 + (w.plants[p.id] || 0) < PLANT_MAX ? p.price * (1 + (w.plants[p.id] || 0)) : 0);
   const trucks = (w, done) => (done >= 1 ? 1 + w.trucks : 0);
 
   // Münzen pro Minute. done: geschaffte Level in Welt 2
   function income(w, done) {
-    const sum = PLANTS.reduce((a, p) => a + p.income * plantLevel(w, p, done), 0);
-    return sum * (1 + 0.25 * Math.max(0, trucks(w, done) - 1)) * (done >= 8 ? 1.2 : 1) * (done >= 10 ? 1.5 : 1);
+    const sum = PLANTS.reduce((a, p) => a + p.income * plantLevel(w, p, done), 0) + hallSum(w, 'income');
+    return sum * (1 + hallSum(w, 'boost')) * (1 + 0.25 * Math.max(0, trucks(w, done) - 1)) * (done >= 8 ? 1.2 : 1) * (done >= 10 ? 1.5 : 1);
   }
-  const storeMinutes = (w, done) => (w.managers.night ? 480 : 120) + (done >= 9 ? 60 : 0);
+  const storeMinutes = (w, done) => (w.managers.night ? 480 : 120) + (done >= 9 ? 60 : 0) + 60 * hallSum(w, 'hours');
   // Was seit dem letzten Abholen verdient wurde
   function pending(w, done, now) {
     const min = Math.max(0, (now - w.since) / 60000);
@@ -96,10 +118,15 @@
     if (type === 'plant' && plant && plantLevel(w, plant, done)) price = plantPrice(w, plant);
     if (type === 'truck' && done >= 1) price = TRUCKS[1 + w.trucks] || 0;
     if (type === 'manager' && man && done >= 2 && !w.managers[id]) price = man.price;
+    const hall = HALLS.find((h) => h.id === id);
+    if (type === 'hall' && hall && done >= 1 && hallLand(id) <= w.land) price = hallPrice(w, hall);
+    if (type === 'land' && done >= 1) price = LANDS[1 + w.land] || 0;
     if (!price || w.coins < price) return false;
     collect(w, done, now); // bisher Verdientes noch zum alten Satz abrechnen
     w.coins -= price;
     if (type === 'plant') w.plants[id] = (w.plants[id] || 0) + 1;
+    if (type === 'hall') w.halls[id] = (w.halls[id] || 0) + 1;
+    if (type === 'land') w.land++;
     if (type === 'truck') w.trucks++;
     if (type === 'manager') w.managers[id] = true;
     return true;
@@ -252,7 +279,7 @@
 
   const stars = (s) => (s.status === 'won' ? s.lives : 0);
 
-  const api = { KINDS, LEVELS, LIVES, PRICES, PRESS_TIME, CASH, PLANTS, PLANT_MAX, TRUCKS, MANAGERS, buy, buyBiz, coins, income, pending, collect, plantLevel, plantPrice, trucks, createGame, step, tapBin, tapItem, front, stars };
+  const api = { KINDS, LEVELS, LIVES, PRICES, PRESS_TIME, CASH, HALLS, HALL_MAX, PER_LAND, LANDS, hallLand, hallPrice, storeMinutes, PLANTS, PLANT_MAX, TRUCKS, MANAGERS, buy, buyBiz, coins, income, pending, collect, plantLevel, plantPrice, trucks, createGame, step, tapBin, tapItem, front, stars };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -164,4 +164,4 @@ export const cloud = () => mesh([[ball(1, 14), '#ffffff'], [ball(0.75, 14), '#ff
 export const person = (shirt, skin) => mesh([[new THREE.CapsuleGeometry(0.26, 0.5, 6, 14), shirt, [0, 0.75, 0]], [ball(0.24, 14), skin, [0, 1.45, 0]], [ball(0.255, 14), '#4a2c1c', [0, 1.52, -0.04], [0, 0, 0], [1, 0.8, 1]], ...[-0.13, 0.13].map((x) => [cyl(0.09, 0.09, 0.4, 8), '#2f4858', [x, 0.2, 0]])]);
 export const tufts = () => mesh(Array.from({ length: 90 }, (_, i) => { const x = ((i * 7.31) % 26) - 13, z = -4.3 - ((i * 3.77) % 17), c = i % 6 === 0; return c ? [ball(0.13, 7), ['#ffffff', '#ffd02e', '#ff8fb0'][i % 3], [x, 0.16, z]] : [cone(0.13, 0.42, 5), leaf[i % 3], [x, 0.18, z]]; }), 'matte');
 export const bushes = () => mesh([[-9, -8], [9, -8], [-10, -14], [10, -13], [-8.6, -5], [8.8, -5], [0, -20], [-3, -21], [8, -19]].flatMap(([x, z]) => [[ball(1, 12), leaf[0], [x, 0.4, z]], [ball(0.75, 12), leaf[2], [x + 0.8, 0.3, z + 0.2]], [ball(0.7, 12), leaf[1], [x - 0.8, 0.3, z + 0.1]]]), 'matte');
-export { box, cyl, ball, torus, mesh };
+export { box, cyl, ball, torus, cone, lathe, rod, mesh, win, chimney, saw };

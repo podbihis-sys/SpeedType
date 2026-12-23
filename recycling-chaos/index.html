@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Recycling-Chaos</title>
-<meta name="claude:search" content="Spielbarer 3D-Prototyp eines Sortierspiels mit zwei Welten und zwanzig Leveln. Müll fährt über ein Fließband, das immer schneller wird. Man tippt auf die passende Tonne und zerquetscht volle Tonnen in der Presse. Jedes Level verwandelt eine Müllhalde weiter in einen bunten Park, in Welt 2 in einen Recyclinghof mit Anlagen, LKW und Managern, die Spielgeld verdienen. Recycling game, trash sorting, conveyor belt puzzle.">
+<meta name="claude:search" content="Spielbarer 3D-Prototyp eines Sortierspiels mit zwei Welten und zwanzig Leveln. Müll fährt über ein Fließband, das immer schneller wird. Man tippt auf die passende Tonne und zerquetscht volle Tonnen in der Presse. Jedes Level verwandelt eine Müllhalde weiter in einen bunten Park, in Welt 2 in einen Recyclinghof mit Anlagen, LKW und Managern, die Spielgeld verdienen. Auf einem großen Gelände baut man zwölf Hallen in fünf Stufen. Recycling game, trash sorting, conveyor belt puzzle.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -13,6 +13,7 @@
 <canvas id="view" aria-label="Spielfeld: Fließband mit Müll, darunter die Tonnen. Tasten 1 bis 4 wählen eine Tonne, die Leertaste behandelt Batterien und Becher."></canvas>
 <div id="hurt"></div>
 <div id="notes" aria-hidden="true"></div>
+<div id="tags" hidden></div>
 <p id="load">Recycling-Chaos lädt …</p>
 <main id="game">
   <header id="hud" hidden>
@@ -23,6 +24,10 @@
     <button id="pause" aria-label="Pause"><i></i><i></i></button>
   </header>
   <div id="bar" hidden><b></b></div>
+  <section id="site" aria-label="Dein Gelände" hidden>
+    <div id="sitebar"><button id="leave" aria-label="Zurück zum Menü"><i></i></button><p><b id="cash"></b> Münzen<small id="rate"></small></p><button id="team">LKW &amp; Team</button></div>
+    <div id="plot"><h2 id="plotname"></h2><p id="plotinfo" aria-live="polite"></p><button id="build" class="main" hidden></button><button id="fetch"></button></div>
+  </section>
   <section id="card" aria-live="polite" hidden>
     <h1 id="title">Recycling-Chaos</h1>
     <p id="stars" role="img" hidden></p>
