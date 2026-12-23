@@ -28,9 +28,13 @@
   <section id="site" aria-label="Dein Hof" hidden>
     <div id="sitebar"><p id="purse"><i class="coin"></i><span><b id="cash"></b><small id="rate"></small></span><button id="plus" aria-label="Münz-Shop">+</button></p><button id="mute" aria-label="Ton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
     <div id="goals"><button id="quest"><span id="questtext"></span><b id="questnum"></b><i><u id="questbar"></u></i></button><button id="boost"><b>×2</b><small id="boosttime"></small></button></div>
+    <button id="visit" hidden><i id="face"></i><span id="visitname"></span><b>Hingehen</b></button>
+    <div id="jobbar" hidden><span id="jobtext"></span><b id="jobnum"></b><b id="jobtime"></b><i><u id="jobfill"></u></i></div>
     <div id="dock">
+      <div id="talk" role="dialog" aria-labelledby="talkname" hidden><button id="talkshut" aria-label="Schließen">×</button><i id="talkface"></i><h2 id="talkname"></h2><p id="talktext"></p><div id="talkbtns"></div></div>
       <div id="plot" hidden><button id="shut" aria-label="Schließen">×</button><h2><span id="plotname"></span> <small id="plotlv"></small></h2><div id="meter"><i></i></div><p id="plotinfo"></p>
         <div id="buys"><button id="build"><span></span><b></b></button><button id="many" aria-label="Kaufmenge"></button><button id="robot" hidden><span>Automat</span><b></b></button></div></div>
+      <button id="map" aria-label="Karte: nah oder weit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Karte</button>
       <nav id="tabs"><button id="tabhalls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V10l6 4v-4l6 4V5h6v16z"/></svg>Hallen</button><button id="tabteam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M6 6h12v9H6zM9 10h.01M15 10h.01M9 13h6M4 9v4M20 9v4M8 15v5M16 15v5"/></svg>Automaten</button><button id="tabpark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 3a5 5 0 0 0-4 8 4 4 0 0 0 4 4 4 4 0 0 0 4-4 5 5 0 0 0-4-8z"/></svg>Park</button><button id="tabshift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.5 13h-11zM3 5h18M9 5V3h6v2M10 12v5M14 12v5"/></svg>Schicht</button><button id="tabshop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM4 9l2-5h12l2 5M9 13a3 3 0 0 0 6 0"/></svg>Shop</button></nav>
     </div>
     <section id="sheet" role="dialog" aria-labelledby="sheetname" hidden><header><h2 id="sheetname"></h2><button id="sheetshut" aria-label="Schließen">×</button></header><ul id="list"></ul></section>
@@ -49,6 +53,7 @@
       <button id="sound" aria-pressed="true">Ton an</button>
     </div>
   </section>
+  <div id="coach" hidden><i id="ring"></i><div id="bubble" role="dialog" aria-labelledby="coachname"><i id="coachface"></i><h2 id="coachname">Mia</h2><small id="coachstep"></small><p id="coachtext"></p><div><button id="coachskip">Überspringen</button><button id="coachnext"></button></div></div></div>
   <section id="box" role="alertdialog" aria-labelledby="boxname" hidden><div><h2 id="boxname"></h2><p id="boxtext"></p><button id="yes" class="main"></button><button id="no"></button></div></section>
 </main>
 <script>

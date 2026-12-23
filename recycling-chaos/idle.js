@@ -144,7 +144,7 @@
       auto: each((id) => d.auto?.[id] === true), prog: each((id) => num(d.prog?.[id], 0, 0.999)),
       deco: DECO.map((_, i) => num(d.deco?.[i], 0, DECO_MAX) | 0),
       trucks: num(d.trucks, 0, TRUCKS.length - 1) | 0, night: d.night === true, noads: d.noads === true,
-      boost: num(d.boost, 0, now + BOOST_MAX * 3600e3), shifts: num(d.shifts, 0, 1e9) | 0, quest: num(d.quest, 0, 1e6) | 0,
+      boost: num(d.boost, 0, now + BOOST_MAX * 3600e3), shifts: num(d.shifts, 0, 1e9) | 0, jobs: num(d.jobs, 0, 1e9) | 0, tour: d.tour === true, quest: num(d.quest, 0, 1e6) | 0,
       questFor: num(d.questFor, -1, 1e6), questN: num(d.questN, 0, 1e6), since: num(d.since, 0, now, now),
     };
   }

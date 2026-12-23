@@ -47,7 +47,7 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 scene.environmentIntensity = 0.38;
 $('view').addEventListener('webglcontextrestored', () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; if (tyc) tyc.site.scene.environment = scene.environment; });
 scene.fog = new THREE.Fog('#ffffff', 42, 100);
-const camera = new THREE.PerspectiveCamera(46, 1, 1, 200);
+const camera = new THREE.PerspectiveCamera(46, 1, 1, 400);
 const sun = new THREE.DirectionalLight('#fff0d6', 2.1);
 sun.position.set(-9, 17, 9); sun.target.position.set(0, -1, -5);
 sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sun.shadow.radius = 5;
