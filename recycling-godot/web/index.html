@@ -5,6 +5,7 @@
 <title>Recycling-Chaos (Godot)</title>
 <meta name="claude:search" content="Idle-Aufbauspiel in 3D rund ums Recycling, gebaut mit der Godot-Engine. Man baut Hallen, Automaten und einen Park aus, erfüllt Aufgaben und reist durch fünf Welten. Helle Spielzeug-Optik mit Straßenverkehr. Werbung und Käufe sind nur Test.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preload" href="show.webp" as="image">
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1b3d; touch-action: none; overscroll-behavior: none; }
 canvas { display: block; outline: none; }
@@ -17,12 +18,13 @@ canvas { display: block; outline: none; }
 #again { font: inherit; border: 0; border-radius: 14px; padding: 12px 22px; background: #ffc72e; color: #2b1b3d; }
 /* Start-Show: Figuren aus dem Spiel, Ablauf steht in show.json. Nur transform und opacity, damit sie beim Starten der Engine weiterläuft */
 #sky { position: absolute; inset: 0; overflow: hidden; }
-#sky > div { position: absolute; inset: 0; visibility: hidden; }
+#sky > div { position: absolute; inset: 0; will-change: transform; }
 #sky i { position: absolute; left: 0; right: 0; bottom: 0; }
 #show { position: absolute; left: 50%; top: 50%; }
 #show > div { position: absolute; will-change: transform, opacity; background-repeat: no-repeat; }
 #foot { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 4px; }
-#loud { position: absolute; left: 12px; top: max(12px, env(safe-area-inset-top)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #2b1b3dcc; color: #fff; font: inherit; font-size: 15px; }
+#loud { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); min-height: 48px; padding: 0 22px; border: 0; border-radius: 16px; background: #ffc72e; color: #2b1b3d; font: inherit; font-size: 18px; white-space: nowrap; animation: call .94s ease-in-out infinite; }
+@keyframes call { 50% { transform: translateX(-50%) scale(1.07); } }
 #skip { position: absolute; right: 12px; top: max(12px, env(safe-area-inset-top)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #2b1b3dcc; color: #fff; font: inherit; font-size: 15px; }
 #load.out { opacity: 0; transition: opacity .35s; pointer-events: none; }
 #load [hidden] { display: none; }
@@ -93,7 +95,7 @@ canvas { display: block; outline: none; }
     open() { if (this.ctx) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { this.ctx = new A({ sampleRate: 32000 }); } catch { this.ctx = new A(); } this.gain = this.ctx.createGain(); this.gain.gain.value = this.mute ? 0 : 1; this.gain.connect(this.ctx.destination); this.ctx.onstatechange = () => show.join(); this.wake(); },
     wake() { if (this.ctx && !document.hidden && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); },
     load(n) { return this.bufs[n] ||= this.get(n).then((d) => new Promise((y, z) => this.ctx.decodeAudioData(d.slice(0), y, z))); },
-    async play(n, vol, loop, from = () => 0) { const buf = await this.load(n), src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = buf; src.loop = loop; g.gain.value = vol; src.connect(g); g.connect(this.gain); const at = this.ctx.currentTime + 0.05, f = from() + 0.05 + (this.ctx.outputLatency || 0); src.start(at, loop ? 0 : Math.min(buf.duration, Math.max(0, f))); return { end: (s = 0.3) => { g.gain.setTargetAtTime(0, this.ctx.currentTime, s / 3); src.stop(this.ctx.currentTime + s * 2); } }; },
+    async play(n, vol, loop, from = () => 0) { const buf = await this.load(n), src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = buf; src.loop = !!loop; if (loop > 1) src.loopEnd = loop; g.gain.value = vol; src.connect(g); g.connect(this.gain); const at = this.ctx.currentTime + 0.05, f = from() + 0.05 + (this.ctx.outputLatency || 0); src.start(at, loop > 1 ? f % loop : 0); return { end: (s = 0.3) => { g.gain.setTargetAtTime(0, this.ctx.currentTime, s / 3); src.stop(this.ctx.currentTime + s * 2); } }; },
     set(on) { this.mute = !on; keep.set('rc_mute', on ? '0' : '1'); if (this.gain) this.gain.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05); } };
   window.rcMusic = { on: (v) => music.set(!!v) }; // vom Ton-Knopf im Spiel
   addEventListener('visibilitychange', () => { if (document.hidden) music.ctx?.suspend(); else music.wake(); }); for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => music.wake(), true);
@@ -101,36 +103,37 @@ canvas { display: block; outline: none; }
   const show = { all: [], plan: null, begun: 0, state: 'wait', // wait, play, done
     build() {
       const q = this.plan, W = innerWidth, H = innerHeight, u = Math.min(W / q.w, H / q.h), now = this.time(); this.all.forEach((a) => a.cancel()); this.all = []; $('show').textContent = $('sky').textContent = ''; $('load').style.setProperty('--u', u);
-      const move = (el, keys) => { const a = el.animate(keys, { duration: q.len * 1000, fill: 'both' }); a.pause(); this.all.push(a); };
-      q.bg.forEach(([t, sky, land, from], i) => { const el = document.createElement('div'), g = document.createElement('i'), x = [100, 0, -100, 0][from], y = [0, 100, 0, -100][from], end = q.bg[i + 1] ? q.bg[i + 1][0] + 0.3 : q.len, s = Math.max(0, t - 0.12); el.style.background = sky; g.style.cssText = `background:${land};top:calc(50% + ${u * 76}px)`; el.append(g); $('sky').append(el);
-        const k = [{ offset: 0, visibility: i ? 'hidden' : 'visible', transform: i ? `translate(${x}%,${y}%)` : 'none', easing: 'step-end' }]; if (i) k.push({ offset: s / q.len, visibility: 'visible', transform: `translate(${x}%,${y}%)`, easing: EASE[1] }, { offset: (t + 0.16) / q.len, visibility: 'visible', transform: 'none', easing: 'step-end' }); k.push({ offset: Math.min(1, end / q.len), visibility: q.bg[i + 1] ? 'hidden' : 'visible', transform: 'none' }); if (end < q.len) k.push({ offset: 1, visibility: 'hidden', transform: 'none' }); move(el, k); });
+      const move = (el, keys) => { const a = el.animate(keys, { duration: q.len * 1000, fill: 'both', iterations: Infinity }); a.pause(); this.all.push(a); };
+      q.bg.forEach(([t, sky, land, from], i) => { const el = document.createElement('div'), g = document.createElement('i'), x = [100, 0, -100, 0][from], y = [0, 100, 0, -100][from], s = Math.max(0, t - 0.12); el.style.background = sky; g.style.cssText = `background:${land};top:calc(50% + ${u * 76}px)`; el.append(g); $('sky').append(el);
+        const out = `translate(${x}%,${y}%)`, k = i ? [{ offset: 0, transform: out }, { offset: s / q.len, transform: out, easing: EASE[1] }, { offset: (t + 0.16) / q.len, transform: 'none' }, { offset: 1, transform: 'none' }] : [{ offset: 0, transform: 'none' }, { offset: 1, transform: 'none' }]; move(el, k); });
       for (const a of q.actors) { const el = document.createElement('div'), r = q.at[a.s], w = a.w * u, h = r ? w * r[3] / r[2] : a.h * u, f = r ? w / r[2] : 1, oy = a.foot ? h : h / 2; el.style.cssText = `width:${w}px;height:${h}px;left:${-w / 2}px;top:${-oy}px;transform-origin:50% ${a.foot ? '100%' : '50%'};` + (r ? `background-image:url(show.webp);background-size:${q.size[0] * f}px ${q.size[1] * f}px;background-position:${-r[0] * f}px ${-r[1] * f}px` : `background:${a.c}`); $('show').append(el);
         move(el, a.k.map(([t, x, y, sx, sy, rot, o, e]) => ({ offset: t / q.len, transform: `translate(${(x - q.w / 2) * u}px,${(y - q.h / 2) * u}px) rotate(${rot}deg) scale(${sx},${sy})`, opacity: o, easing: EASE[e] }))); }
       this.seek(now);
     },
-    time() { return this.state === 'play' ? Math.min(this.plan.len, (performance.now() - this.begun) / 1000) : this.plan.len; },
-    seek(t) { for (const a of this.all) { if (this.state === 'play' && !calm && t < this.plan.len) { a.play(); a.startTime = document.timeline.currentTime - t * 1000; } else { a.pause(); a.currentTime = this.plan.len * 1000; } } },
-    start() { this.begun = performance.now(); this.state = 'play'; this.build(); this.timer = setTimeout(() => this.finish(), this.plan.len * 1000); if (ready && keep.get('rc_seen')) $('skip').hidden = false; setTimeout(() => { $('loud').hidden = music.mute || !music.ctx || music.ctx.state === 'running' || over; }, 700); },
+    time() { return this.state === 'play' ? (performance.now() - this.begun) / 1000 % this.plan.len : 0; },
+    seek(t) { for (const a of this.all) { if (!calm) { a.play(); a.startTime = document.timeline.currentTime - t * 1000; } else { a.pause(); a.currentTime = this.plan.len * 1000 - 1; } } },
+    start() { this.begun = performance.now(); this.state = 'play'; this.build(); this.timer = setTimeout(() => { this.once = true; this.finish(); }, this.plan.len * 1000); if (ready && keep.get('rc_seen')) $('skip').hidden = false; setTimeout(() => { $('loud').hidden = music.mute || !music.ctx || music.ctx.state === 'running' || over; }, 700); },
     // Ton ist erlaubt: das Intro an der laufenden Stelle einsetzen, nach der Show das Hintergrundlied
     async join() {
       if (music.ctx?.state !== 'running' || over) return; $('loud')?.setAttribute('hidden', '');
-      if (this.state === 'play' && !this.song) { this.song = {}; this.song = await music.play('intro', 0.9, false, () => this.time()).catch(() => null); if (this.state === 'done') this.song?.end?.(); }
+      if (this.state === 'play' && !this.song) { this.song = {}; this.song = await music.play('intro', 0.9, this.plan.len, () => this.time()).catch(() => null); if (this.state === 'done') this.song?.end?.(); }
       else if (this.state === 'done' && !this.tune) { this.tune = true; music.play('music', 0.3, true).catch(() => { this.tune = false; }); }
     },
-    finish(cut) { if (this.state !== 'play') return; clearTimeout(this.timer); this.state = 'done'; $('skip').hidden = true; if (cut) this.song?.end?.(); keep.set('rc_seen', '1'); this.seek(this.plan.len); this.join(); leave(); },
+    // Einmal ganz gespielt und Spiel bereit: weiter. Sonst laufen Lied und Bilder in Schleife, bis alles geladen ist
+    finish(cut) { if (this.state !== 'play' || !ready || !(cut || this.once)) return; clearTimeout(this.timer); this.state = 'done'; $('skip').hidden = true; this.song?.end?.(0.5); keep.set('rc_seen', '1'); this.join(); leave(); },
     stop() { clearTimeout(this.timer); this.song?.end?.(); this.state = 'done'; } };
   // Das Spiel wartet hinter der Show und rechnet solange nicht
   let ready = false; window.rcShow = { on: true };
-  const leave = () => { if (!ready || show.state !== 'done' || over || !$('load') || $('load').classList.contains('out')) return; clearInterval(turn); window.rcShow.on = false; setTimeout(() => { $('load').classList.add('out'); setTimeout(() => $('load').remove(), 380); }, 120); };
+  const leave = () => { if (!ready || show.state !== 'done' || over || !$('load') || window.rcShow.on === false) return; clearInterval(turn); window.rcShow.on = false; setTimeout(() => { $('load').classList.add('out'); setTimeout(() => $('load').remove(), 380); }, 120); };
   $('skip').onclick = () => show.finish(true); addEventListener('resize', () => { if ($('load') && show.plan) show.build(); });
-  music.open(); if (music.ctx) music.load('intro').catch(() => {});
-  // Zuerst die Show (klein), sie läuft sofort. Das Spiel lädt gleichzeitig weiter
+  music.open(); const tune = music.ctx ? music.load('intro').catch(() => {}) : null;
+  // Zuerst Show und Lied (klein), sie laufen sofort. Danach lädt das große Spiel, während beides weiterläuft
   const pic = new Image(); pic.src = 'show.webp';
-  Promise.all([plain('show.json').then((r) => r.json()), pic.decode()]).then(([q]) => { if (over) return; show.plan = q; show.start(); show.join(); }).catch((e) => { console.error(e); show.state = 'done'; leave(); });
+  const scene = Promise.all([plain('show.json').then((r) => r.json()), pic.decode()]).then(([q]) => { if (over) return; show.plan = q; show.start(); show.join(); }).catch((e) => { console.error(e); show.state = 'done'; leave(); });
   const missing = Engine.getMissingFeatures({ threads: false });
   if (missing.length || !window.DecompressionStream) fail('Dieser Browser ist zu alt für das Spiel. Bitte Chrome oder Safari aktualisieren.');
-  else new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
-    .startGame().then(() => { ready = true; if (show.state === 'play' && keep.get('rc_seen')) $('skip').hidden = false; leave(); }, (e) => { console.error(e); fail('Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.'); });
+  else Promise.race([Promise.all([scene, tune]), new Promise((r) => setTimeout(r, 6000))]).then(() => new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
+    .startGame()).then(() => { ready = true; if (show.state === 'play' && keep.get('rc_seen')) $('skip').hidden = false; show.finish(); leave(); }, (e) => { console.error(e); fail('Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.'); });
 }
 </script>
 </body>

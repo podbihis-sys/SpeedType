@@ -11,6 +11,7 @@ var t := 0.0
 var end := false
 var bold := Kit._bold()
 var main: Node
+var tune: AudioStreamPlayer
 func _ready() -> void:
 	if OS.has_feature("web"): get_tree().change_scene_to_file.call_deferred("res://game/main.tscn"); return
 	set_anchors_preset(PRESET_FULL_RECT); plan = load("res://intro/show.json").data; sheet = load("res://intro/show.webp"); add_child(song)
@@ -23,11 +24,11 @@ func _process(dt: float) -> void:
 	if not plan or end: return
 	var heard := song.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency() if song.playing else 0.0
 	t = minf(plan.len, maxf(t, heard) if song.playing and absf(heard - t) < 0.5 else t + minf(dt, 0.1)); queue_redraw()
-	if t > 13.65 and not main: # das Schlussbild steht: jetzt darf der Aufbau kurz haken
+	if t > 13.95 and not main and not tune: # das Schlussbild steht, das Hintergrundlied beginnt: jetzt darf der Aufbau kurz haken
 		if skip: skip.visible = false
-		await RenderingServer.frame_post_draw; main = (ResourceLoader.load_threaded_get("res://game/main.tscn") as PackedScene).instantiate(); main.process_mode = PROCESS_MODE_DISABLED; z_index = 100; get_tree().root.add_child(main); main.ui.get_parent().visible = false
+		tune = Sfx.song(); get_tree().root.add_child(tune); tune.play(); tune.stream_paused = mute; await RenderingServer.frame_post_draw; main = (ResourceLoader.load_threaded_get("res://game/main.tscn") as PackedScene).instantiate(); main.process_mode = PROCESS_MODE_DISABLED; z_index = 100; get_tree().root.add_child(main); main.ui.get_parent().visible = false
 	if t >= plan.len and main and main.is_node_ready():
-		end = true; main.process_mode = PROCESS_MODE_INHERIT; await get_tree().create_timer(0.15).timeout; main.ui.get_parent().visible = true; main.sfx.music(); get_tree().current_scene = main; queue_free()
+		end = true; main.process_mode = PROCESS_MODE_INHERIT; await get_tree().create_timer(0.15).timeout; main.ui.get_parent().visible = true; main.sfx.music(tune); get_tree().current_scene = main; queue_free()
 static func ease_of(u: float, e: int) -> float: # wie die Kurven im Browser
 	match e:
 		1: return 1 - pow(1 - u, 3)

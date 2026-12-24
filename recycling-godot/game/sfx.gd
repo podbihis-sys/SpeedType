@@ -30,9 +30,8 @@ func fx(n: String) -> void:
 		"air": file("air", 0.5)
 		"siren": for i in 6: hit([69, 74][i % 2], 0.4, i * 0.3)
 # Hintergrundlied: in der App spielt es Godot, im Browser die Seite selbst
-func music() -> void:
-	if OS.has_feature("web"): return
-	tune = AudioStreamPlayer.new(); var s: AudioStreamOggVorbis = load("res://sounds/music.ogg"); s.loop = true; tune.stream = s; tune.volume_db = linear_to_db(0.3); add_child(tune); tune.play(); tune.stream_paused = not on
+static func song() -> AudioStreamPlayer: var p := AudioStreamPlayer.new(); var s: AudioStreamOggVorbis = load("res://sounds/music.ogg"); s.loop = true; p.stream = s; p.volume_db = linear_to_db(0.3); return p
+func music(p: AudioStreamPlayer) -> void: tune = p; tune.reparent(self); tune.stream_paused = not on
 func _switch(v: bool) -> void:
 	on = v; if tune: tune.stream_paused = not v
 	if OS.has_feature("web"): var js = JavaScriptBridge.get_interface("rcMusic"); if js: js.on(v)
