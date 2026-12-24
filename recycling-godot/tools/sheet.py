@@ -3,7 +3,8 @@ import json, os, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 src, here = sys.argv[1], os.path.dirname(os.path.abspath(__file__)) + '/../'
 SIZE = dict(lkw=300, muell=200, tonne=190, b0=130, b1=130, b2=130, b3=130, flasche=110, dose=110, zeitung=120, glas=110, becher=120, karton=130, press=330, platte=170, ballen0=190, ballen2=150, halle1=280, halle3=300, halle5=340, presse5=230, kuppel=230, wasch=230, robo=230, d5=170, mia=170, p0=170, p3=170, p4=170, heli=230, stapler=190, auto=190, polizei=190)
-TEXT = {'hey': ('HEY!', '#ffd02e', 100), 'letsgo': ("LET'S GO!", '#ffffff', 92), 'pick': ('PICK IT UP', '#ffffff', 84), 'sort': ('SORT IT RIGHT', '#ffd02e', 84), 'turn': ('TURN THAT TRASH', '#ffffff', 76), 'gold': ('TO GOLD', '#ffd02e', 112), 'tonight': ('TONIGHT!', '#ffffff', 84), 'build': ('BUILD IT UP', '#ffffff', 84), 'grow': ('WATCH IT GROW', '#ffd02e', 84), 'rec': ('Recycling', '#ffffff', 124), 'chaos': ('Chaos', '#ffd02e', 160), 'herewego': ('HERE WE GO!', '#ffffff', 84), 'oh': ('OH', '#ffffff', 110), 'recycle': ("LET'S RECYCLE!", '#ffd02e', 80)}
+WORDS = "HEY! LET'S GO! PICK IT UP SORT RIGHT TURN THAT TRASH TO GOLD TONIGHT! BUILD WATCH GROW HERE WE OH RECYCLE!".split()
+TEXT = {f'{k}_{w}': (w, c, 84) for w in WORDS for k, c in (('w', '#ffffff'), ('y', '#ffd02e'))} | {'w_Recycling-': ('Recycling-', '#ffffff', 112), 'y_Recycling-': ('Recycling-', '#ffd02e', 112), 'w_Chaos': ('Chaos', '#ffffff', 140), 'y_Chaos': ('Chaos', '#ffd02e', 140), 'w_Recycling': ('Recycling', '#ffffff', 112)}
 pics = {}
 for n, h in SIZE.items():
     im = Image.open(f'{src}/{n}.png').convert('RGBA'); im = im.crop(im.getbbox()); k = h / max(im.size); pics[n] = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
