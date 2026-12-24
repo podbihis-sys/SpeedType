@@ -37,6 +37,20 @@ func run() -> void:
 	ok("Tonnen zeigen das Sortierte", full)
 	pr.prog = 0.3; pr.step(0.01, true, false); var loose: bool = not pr.bale.visible and pr.piles.any(func(g): return g.visible) and pr.plate.position.y > 2.4; pr.prog = 0.58; pr.step(0.01, true, false); ok("Presse: aus losem Müll wird ein Ballen", loose and pr.bale.visible and pr.plate.position.y < 1.7 and pr.word.visible)
 	pr.prog = 0.99; pr.step(0.01, true, false); var there: int = pr.stack.filter(func(o): return o.visible).size(); pr.prog = 0.0; pr.step(0.01, true, false); pr.prog = 0.01; pr.step(0.01, true, false); ok("Ballenstapel wächst", pr.stack.filter(func(o): return o.visible).size() == there + 1); m.w.halls.press = 0; m.w.prog.sort = 0.0; m.city.refresh(m.w)
+	# Regal, Depot, Versand, Fuhrpark und Fahrräder
+	var kept: Dictionary = m.w.duplicate(true); m.w.land = 4; for id in ["press", "rack", "depot", "shred", "melt", "bench", "bike", "robot", "power", "ship"]: m.w.halls[id] = 1
+	m.w.deco[3] = 5; m.city.refresh(m.w); await wait(0.2); var Y := func(id): return m.city.plots[Rules.at(id)].plant
+	ok("Jede Halle hat ihren eigenen Ablauf", ["shred", "melt", "bench", "bike", "robot", "power"].all(func(id): return Y.call(id) is Plant) and ["rack", "depot", "ship"].all(func(id): return Y.call(id) is Yard))
+	var rg: Yard = Y.call("rack"); var full_of := func(): return rg.goods.filter(func(o): return o.visible).size()
+	rg.prog = 0.05; rg.step(0.01, true, true); var before: int = full_of.call(); rg.prog = 0.4; rg.step(0.01, true, true); var carry := rg.held.visible; rg.prog = 0.95; rg.step(0.01, true, true); ok("Stapler lagert eine Kiste ins Regal ein", carry and not rg.held.visible and full_of.call() == before + 1)
+	var vs: Yard = Y.call("ship"); vs.prog = 0.3 / vs.parts; vs.step(0.01, true, true); var i0: int = Yard.count.ship * vs.parts % 2; var empty: bool = not vs.trucks[i0][1].visible; vs.prog = 0.9 / vs.parts; vs.step(0.01, true, true); ok("Kran setzt den Container auf den LKW", empty and vs.trucks[i0][1].visible)
+	var dp: Yard = Y.call("depot"); var seen := false; for i in 60: dp.prog = fmod(i / 20.0, 1.0); dp.step(0.01, true, true); seen = seen or dp.trucks.any(func(q): return q[1][0].visible and q[1][1].visible)
+	ok("Depot belädt LKW", seen)
+	for i in 6000: m.city.haul.step(0.05, m.w); m.city.traffic.step(0.05); if m.city.haul.done.trash and m.city.haul.done.dump and m.city.haul.done.unit > 3: break
+	ok("LKW holen Müll, kippen ihn aus und liefern Ware", m.city.haul.done.trash > 0 and m.city.haul.done.dump > 0 and m.city.haul.done.unit > 3)
+	ok("Fahrräder im Park werden gefahren", m.city.riders.filter(func(q): return q[0].visible or q[1].out).size() >= 5)
+	for k in kept: m.w[k] = kept[k]
+	m.city.refresh(m.w); await wait(0.1)
 	# Antippen wie mit einem echten Finger
 	m.pick(""); m.home(); await wait(1.5); var mid: Vector2 = m.view() / 2; var z0: float = m.eye.z; drag(mid, mid + Vector2(0, 60)); ok("Karte verschoben, nichts gewählt (%.1f, %s)" % [z0 - m.eye.z, m.picked], m.eye.z < z0 - 1 and m.picked == ""); await wait(1.2)
 	var tg: Control = m.tags.sort.b; ok("Schild der Halle da", tg.visible); tap(tg.position + tg.size / 2); ok("Schild nach dem Verschieben antippbar", m.picked == "sort"); m.pick(""); await wait(0.2)

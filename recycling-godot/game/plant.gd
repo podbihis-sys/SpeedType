@@ -23,10 +23,11 @@ var dist := 0.0
 var turn := 0
 var t := randf() * 9
 
-static func model_name(k: String, i: int) -> String: return LOTS[k][i % LOTS[k].size()] if LOTS.has(k) else k if k.begins_with("bale") else "x_" + k
+static func model_name(k: String, i: int) -> String: return LOTS[k][i % LOTS[k].size()] if LOTS.has(k) else k if k.begins_with("bale") or k.begins_with("w_") or k.begins_with("yard_") else "x_" + k
 func setup(c: City, id: String, n: int) -> void:
-	city = c; var i := Rules.at(id); var q: Array = Plants.ALL[c.world][i]; kind = q[2]; way = q[3]; into = q[4]; out = q[5]; turn = i; dist = i * 1.7
-	mat = c._mat(c.world); mat.set_shader_parameter("wall_id", c.info.wall); mat.set_shader_parameter("wall", Color(q[1])); c.put("h_%s_%d" % [q[0], n], self, mat); c.blob(self, Vector2(12.6, 6.4), 0.09, 0.42, 2.4, -4.6)
+	city = c; var i := Rules.at(id); var own: bool = Plants.ALL[c.world][i] != null; var q: Array = Plants.ALL[c.world][i] if own else Plants.HOME[id]; kind = q[2]; way = q[3]; into = q[4]; out = q[5]; turn = i; dist = i * 1.7
+	mat = c._mat(c.world); mat.set_shader_parameter("wall_id", c.info.wall); mat.set_shader_parameter("wall", Color(q[1] if own else "#ff8f1c"))
+	if own: c.put("h_%s_%d" % [q[0], n], self, mat); c.blob(self, Vector2(12.6, 6.4), 0.09, 0.42, 2.4, -4.6)
 	var line := Node3D.new(); add_child(line); line.position.z = Z; c.put("line_" + way, line, mat); c.put("m_" + kind, line, mat); c.blob(line, Vector2(12.4, 4.4), 0.055, 0.35, 1.4)
 	if way == "belt":
 		var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(11.7, 1.62); m.mesh = p; belt = ShaderMaterial.new(); belt.shader = preload("res://shaders/belt.gdshader"); m.material_override = belt; line.add_child(m); m.position.y = 0.4

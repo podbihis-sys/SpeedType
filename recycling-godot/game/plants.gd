@@ -1,6 +1,8 @@
 class_name Plants
 # Aussehen und Ablauf jeder Halle: [Gebäude, Farbe, Maschine, Strecke, hinein, heraus]. Reihenfolge wie Rules.IDS.
 # In der Heimatstadt haben die ersten Hallen ihre eigenen Gebäude, dort steht null.
+# Heimatstadt: Halle bleibt, davor läuft die passende Maschine [Maschine, Strecke, hinein, heraus]
+const HOME := {shred = ["", "", "shredder", "belt", "fridge", "shards"], melt = ["", "", "furnace", "belt", "bale_1", "beams"], bench = ["", "", "saw", "belt", "boards", "yard_bench"], bike = ["", "", "robot", "belt", "rim", "yard_bike"], robot = ["", "", "robot", "belt", "chips", "android"], power = ["", "", "furnace", "belt", "w_tub", "battery_new"]}
 const ALL := [
 	[null, null, null, null, null, ["hangar", "#19b3c9", "wash", "road", "cars", "cars"], null, null, null, null, null, null,
 		["factory", "#e9ddc4", "mixer", "belt", "bale_2", "paperroll"], ["silo", "#35c9a5", "furnace", "belt", "shards", "vase"], ["tower", "#e9442c", "robot", "belt", "tv_old", "tv_new"], ["dome", "#6fae3f", "shredder", "belt", "foodbin", "soil_sack"],

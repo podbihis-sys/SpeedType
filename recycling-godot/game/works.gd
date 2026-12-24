@@ -68,7 +68,7 @@ func _press(l: Node3D) -> void:
 func _bale() -> MeshInstance3D: var o := MeshInstance3D.new(); o.material_override = city.look_mat; add_child(o); return o
 func _fill(o: MeshInstance3D, n: int) -> void:
 	o.mesh = City.model("bale_%d" % posmod(n, 3)); var a := o.mesh.get_aabb(); var k := TALL / a.size.y; o.scale = Vector3(minf(k * 1.25, 1.32 / a.size.x), k, k); o.set_meta("low", -a.position.y * k)
-func _slot(i: int) -> Vector3: return Vector3(-2.6 + (i % 5) * 1.4, 0.05 + float(stack[0].get_meta("low") if stack else 0.0), 2.55 + (i / 5) * 1.25)
+func _slot(i: int) -> Vector3: return Vector3(-4.0 + (i % 5) * 1.35, 0.05 + (i / 5) * TALL + float(stack[0].get_meta("low") if stack else 0.0), 2.4)
 func step(dt: float, run: bool, auto: bool) -> void:
 	t += dt; if prog < last - 1e-9: count[id] += 1
 	last = prog; city.w_prog[id] = prog; var n: int = count[id]; var c := n + prog

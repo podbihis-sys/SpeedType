@@ -27,7 +27,8 @@ func step(dt: float) -> void:
 			w.wait -= dt
 			if w.wait <= 0 and w.out: w.out = false; w.from = range(pts.size()).filter(func(i): return kinds[i] == "gate").pick_random(); w.to = _next(w, w.from, -1); w.s = 0.0; w.p = pts[w.from]
 			continue
-		var A := pts[w.from]; var B := pts[w.to]; w.s += w.speed * dt
+		var slow: bool = w.bike and list.any(func(o): return o.bike and o != w and not o.out and (o.p - w.p).length() < 1.7 and (o.p - w.p).dot(Vector2(cos(w.a), -sin(w.a))) > 0.3 and cos(o.a - w.a) > 0.3) # nicht auffahren
+		var A := pts[w.from]; var B := pts[w.to]; w.s += w.speed * dt * (0.35 if slow else 1.0)
 		if w.s >= A.distance_to(B):
 			var was: int = w.from; w.s -= A.distance_to(B); w.from = w.to
 			if kinds[w.from] == "gate": w.out = true; w.wait = 1 + randf() * 4; continue

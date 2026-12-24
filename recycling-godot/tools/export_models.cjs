@@ -35,7 +35,7 @@ const srv = http.createServer((q, r) => fs.readFile(q.url.startsWith('/plants.mj
     THEMES[0].halls = I.HALLS.map((_, i) => '#0100' + (16 + i).toString(16));
     const all = (n) => Object.fromEntries(I.HALLS.map((h) => [h.id, n]));
     let site = createSite(null, false, fresh({}));
-    I.LOOKS.forEach((n, l) => { site.refresh(fresh({ halls: all(n) })); site.plots.forEach((b) => { grab(`hall_${b.id}_${l + 1}`, b.g, { skip: [...(['sort', 'press'].includes(b.id) ? b.g.children.slice(1) : []), ...b.items, b.worker, ...b.bots, ...(['press', 'depot', 'bench', 'bike'].includes(b.id) ? b.g.children[1].children.slice(b.g.children[1].children[0]?.userData.shared || ['bike'].includes(b.id) ? 0 : 1) : [])] }); }); });
+    I.LOOKS.forEach((n, l) => { site.refresh(fresh({ halls: all(n) })); site.plots.forEach((b) => { grab(`hall_${b.id}_${l + 1}`, b.g, { skip: [...(b.id !== 'wash' ? b.g.children.slice(1) : []) /* Maschinen und Hof baut Godot selbst */, ...b.items, b.worker, ...b.bots, ...(['press', 'depot', 'bench', 'bike'].includes(b.id) ? b.g.children[1].children.slice(b.g.children[1].children[0]?.userData.shared || ['bike'].includes(b.id) ? 0 : 1) : [])] }); }); });
     const steam = Object.fromEntries(site.plots.filter((b) => b.steam.length).map((b) => [b.id, b.steam]));
     ['plastic', 'metal', 'paper', 'glass'].forEach((k, i) => grab(`bale_${i}`, M.cube(k))); grab('yard_bench', M.GIFTS[0].make()); grab('yard_bike', M.GIFTS[3].make());
     // ---- Neue Hallen, Maschinen und Teile ----
@@ -47,7 +47,7 @@ const srv = http.createServer((q, r) => fs.readFile(q.url.startsWith('/plants.mj
     for (const k of ['battery', 'yogurt', 'cash', 'tin', 'lid', 'box']) grab(`item_${k}`, M.item(k));
     grab('empty', site.plots[0].empty, { hidden: true }); site.plots.slice(0, 4).forEach((b, i) => grab(`wild_${i}`, b.wild, { hidden: true }));
     // ---- Parkteile ----
-    for (let i = 0; i < 10; i++) for (let s = 1; s <= 4; s++) { if (i === 2) continue; const o = makeDeco(i, s), spin = o.userData.spin; grab(`deco_${i}_${s}`, o, { skip: spin ? [spin] : [] }); if (spin) { grab(`spin_${s}`, spin); spin.updateWorldMatrix(true, false); (window.__sp ||= {})[s] = spin.getWorldPosition(new THREE.Vector3()).toArray(); } }
+    for (let i = 0; i < 10; i++) for (let s = 1; s <= 4; s++) { if (i === 2) continue; let o = makeDeco(i, s); if (i === 3) { const g = new THREE.Group(); if (s > 1) g.add(o.children[o.children.length - 1]); g.add(M.mesh(X.STAND, 'gloss')); o = g; } /* Fahrräder fahren im Park, hier steht nur der Ständer */ const spin = o.userData.spin; grab(`deco_${i}_${s}`, o, { skip: spin ? [spin] : [] }); if (spin) { grab(`spin_${s}`, spin); spin.updateWorldMatrix(true, false); (window.__sp ||= {})[s] = spin.getWorldPosition(new THREE.Vector3()).toArray(); } }
     for (let s = 1; s <= 4; s++) grab(`deco_2_${s}_0`, makeDeco(2, s));
     for (let w = 1; w < 5; w++) { const lv = [1, 5, 12, 25]; const q = createSite(null, false, fresh({ world: w })); for (let s = 1; s <= 4; s++) { const d = Array(10).fill(0); d[2] = lv[s - 1]; q.refresh(fresh({ world: w, deco: d })); const o = q.deco[2].list[0]; o.scale.setScalar(1); grab(`deco_2_${s}_${w}`, o); } }
     site.refresh(fresh({})); { const o = site.deco[0].list[0]; o.scale.setScalar(1); grab('crate', o); }
