@@ -1,0 +1,12 @@
+extends Node
+# Macht Bilder: RC_OUT=Ordner RC_WORLD=0 RC_SHOTS="name,x,z,zoom,fenster,auswahl;..." godot --path . res://test/shots.tscn
+func _ready() -> void:
+	var world := int(OS.get_environment("RC_WORLD")); var low := OS.has_environment("RC_NEW"); var d := {v = 3, world = world, open = 4, land = 2, coins = 4.2e7, earned = 1e9, halls = {}, auto = {}, deco = [12, 9, 25, 14, 12, 8, 12, 13, 9, 6], trucks = 3, name = "Sam", tour = true, quest = 14}
+	for i in 12: d.halls[Rules.IDS[i]] = [120, 62, 55, 30, 27, 26, 12, 11, 10, 5, 1, 0][i]; d.auto[Rules.IDS[i]] = i < 8
+	if low: d = {v = 3, name = "Sam", tour = true, coins = 40}
+	OS.set_environment("RC_TEST", "1"); OS.set_environment("RC_SAVE", JSON.stringify(d)); var m = load("res://game/main.tscn").instantiate(); add_child(m); await get_tree().create_timer(0.5).timeout
+	for s in OS.get_environment("RC_SHOTS").split(";"):
+		var q := s.split(","); m.open(q[4]); m.pick(q[5] if q.size() > 5 else ""); m.eye = Vector3(float(q[1]), float(q[3]), float(q[2])); m._pose(1000); m._write_tags(); var t := Time.get_ticks_msec(); var n := Engine.get_frames_drawn()
+		await get_tree().create_timer(1.2).timeout; await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [OS.get_environment("RC_OUT"), q[0]], 0.9); print(q[0], " Bilder/s ", (Engine.get_frames_drawn() - n) * 1000.0 / (Time.get_ticks_msec() - t), " Aufrufe ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " Dreiecke ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	get_tree().quit()

@@ -1,0 +1,4 @@
+.godot/
+tools/raw/
+web/dist/
+*.import.tmp

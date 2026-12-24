@@ -36,7 +36,7 @@
   const decoLook = (n) => count(DECO_LOOKS, n);
   const nextMile = (n) => MILES.find((k) => k > n) || 0;
 
-  const cost = (h, n, k = 1) => Math.ceil(h.cost * GROW ** n * (GROW ** k - 1) / (GROW - 1));
+  const cost = (h, n, k = 1) => Math.ceil(h.cost * GROW ** n * (GROW ** k - 1) / (GROW - 1) * (1 - 1e-12));
   // Wie viele Stufen sind auf einmal bezahlbar?
   const most = (h, n, coins) => Math.max(1, Math.floor(Math.log(coins * (GROW - 1) / (h.cost * GROW ** n) + 1 + 1e-9) / Math.log(GROW)));
   const autoCost = (w, h) => h.cost * (w.world === 2 ? 6 : 12);

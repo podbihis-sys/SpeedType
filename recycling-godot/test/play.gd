@@ -1,0 +1,54 @@
+extends SceneTree
+# Spielt alle Abläufe durch: godot --path . --rendering-method gl_compatibility --resolution 390x844 -s res://test/play.gd
+var bad := 0
+var m
+func ok(what: String, v: bool) -> void: print("ok   " if v else "FEHL ", what); if not v: bad += 1
+func press(label: String) -> bool:
+	for b in m.ui.find_children("*", "Button", true, false): if b.is_visible_in_tree() and not b.disabled and b.text.replace("\n", " ").begins_with(label): b.pressed.emit(); return true
+	print("     Knopf fehlt: ", label); return false
+func wait(s: float) -> void: await create_timer(s).timeout
+func film() -> void: m.ad_left = 0.01; await wait(0.1); ok("Werbung liefert Belohnung", press("Belohnung"))
+func fresh(d: Dictionary) -> void:
+	if m: m.queue_free(); await process_frame
+	OS.set_environment("RC_TEST", "1"); OS.set_environment("RC_SAVE", JSON.stringify(d)); m = load("res://game/main.tscn").instantiate(); root.add_child(m); await wait(0.3)
+func tap(p: Vector2) -> void:
+	for on in [true, false]: var e := InputEventScreenTouch.new(); e.position = p; e.pressed = on; m._unhandled_input(e)
+func _initialize() -> void:
+	run()
+func run() -> void:
+	# Erster Start: Name, Einführung, erste Halle
+	await fresh({}); ok("fragt nach dem Namen", m.naming and m.N.yes.disabled); m.N.name.text = "  Kim  "; m.N.name.text_changed.emit("Kim"); press("Los geht's"); ok("Name übernommen", m.w.name == "Kim" and m.city.sign_label.text.contains("Kim"))
+	for i in m.TOUR.size(): await wait(0.05); press("Weiter" if i < m.TOUR.size() - 1 else "Spielen")
+	ok("Einführung fertig", m.w.tour and m.tour < 0); await wait(1.5); tap(m.screen(m.city.spot("sort"))); ok("Halle angetippt läuft", m.w.prog.sort > 0 and m.picked == "sort"); await wait(2.0); ok("Münze verdient", m.w.coins >= 1)
+	m.w.coins = 500; m._panel(); press("Ausbauen"); ok("Halle ausgebaut", m.w.halls.sort == 2); press("Automat"); ok("Automat gekauft", m.w.auto.sort); var c: float = m.w.coins; await wait(2); ok("läuft allein", m.w.coins > c)
+	# Ziele: genau eine Belohnung
+	m.pick(""); m.w.halls.sort = 30; m._top(); var due: float = Rules.due(m.w); c = m.w.coins; m.w.auto.sort = false; m.w.prog.sort = 0.0; m._claim(); var once: float = m.w.coins - c; m._claim(); m._claim(); ok("Zielbelohnung nur einmal", once > 0 and absf(m.w.coins - c - once) < 1 and due > 0)
+	# Fortgeschritten
+	var d := {v = 3, open = 0, land = 2, coins = 5e6, halls = {}, auto = {}, name = "Sam", tour = true, quest = 14}; for id in Rules.IDS: d.halls[id] = 0 if id == "ship" else 5
+	await fresh(d); var used := 0; for o in m.tags.values(): if o.b.visible: used += 1
+	var over := 0; var l: Array = m.tags.values().filter(func(q): return q.b.visible); for i in l.size(): for k in i: if l[i].b.get_rect().intersects(l[k].b.get_rect()): over += 1
+	ok("Schilder sichtbar, keins überlappt (%d)" % used, used > 1 and over == 0)
+	for s in ["side", "world", "team", "shop"]: m.open(s); await wait(0.05); ok("Menü " + s, m.N.list.get_child_count() > 3 and m.N.list.get_combined_minimum_size().x <= m.N.scroll.size.x + 1)
+	m.open("side"); press("Werbung: fertig"); await film(); press("Abholen"); c = m.w.coins; ok("Nebenaufgabe einmal", m.w.side.list[0].got and not Rules.side_claim(m.w, 0)); press("Mal 5"); await film(); ok("Mal 5 gutgeschrieben", m.w.coins > c)
+	for q in m.w.side.list: q.got = true
+	m.open("side"); press("Werbung: öffnen"); await film(); ok("Truhe einmal offen", m.w.side.chest and not Rules.chest_open(m.w, m.now())); press("Werbung: sofort"); await film(); ok("neue Nebenaufgaben", not m.w.side.chest)
+	m.open("shop"); c = m.w.coins; press("1,99"); press("Kostenlos testen"); ok("Testkauf", m.w.coins > c); m.open("")
+	m.w.land = 1; m.w.coins = 1e12; m.choose("land2"); press("Kaufen"); ok("Grundstück gekauft", m.w.land == 2 and m.picked == ""); m.choose("deco3"); press("Aufstellen"); ok("Park aufgestellt", m.w.deco[3] == 1 and m.w.land == 2); m.pick("")
+	m.w.coins = 1e12; m.choose("sort"); m.amount = 10; m._panel(); press("Ausbauen +10"); ok("10 Stufen auf einmal", m.w.halls.sort == 15); m.amount = 1; m.pick("")
+	# Welt fertig
+	m.w.coins = 1e15; m.choose("ship"); press("Bauen"); m.pick(""); await wait(0.6); ok("Pokal", m.w.medals[0] and m.N.box.visible); press("Zu den Welten"); await wait(0.1); m.w.coins = 1e15; press("2 Mio."); await wait(2.0); ok("Reise in Welt 2", m.w.world == 1 and not m.traveling); ok("Pokal bleibt", m.w.medals[0]); m.travel(0); await wait(2.0); ok("Zurück in Welt 1", m.w.world == 0 and m.w.halls.ship == 1)
+	# Besucher: jeder Auftrag, Belohnung nur einmal
+	for q in [[0, "invest"], [2, "quiz"], [5, "fire"], [8, "clean"], [11, "chase"], [14, "grow"]]:
+		m.w.jobs = q[0]; m.come(); await wait(0.05); m.meet(); ok("Besucher " + q[1], m.visit.kind == q[1] and m.N.talk.visible); c = m.w.coins
+		if q[1] == "invest": press("Werbung ansehen"); await film()
+		elif q[1] == "quiz": press(m.BINS[m.visit.q[1]])
+		else:
+			press("Ja, gern"); await wait(0.05)
+			if q[1] == "grow": m.w.halls.sort += 5
+			elif q[1] == "chase": for i in 5: m.hit_at = -9; m._hit()
+			else: for o in (m.city.flames if q[1] == "fire" else m.city.waste): m._collect(o)
+			await wait(0.15)
+		ok("  Belohnung", m.w.coins > c and m.visit.get("done", false)); m.meet(); m._talk(false); ok("  danach weg", m.visit.is_empty() and m.wait > 100)
+	# Speichern und wieder laden
+	var t: Dictionary = Rules.tidy(JSON.parse_string(JSON.stringify(m.w, "", true, true)), m.now()); ok("Spielstand gleich", t.coins == m.w.coins and t.medals == m.w.medals and t.worlds[1] != null and t.halls == m.w.halls)
+	print("FEHLER: %d" % bad); quit(1 if bad else 0)

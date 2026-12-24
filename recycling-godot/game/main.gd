@@ -1,0 +1,417 @@
+extends Node3D
+# Spielablauf und Bedienung: Kamera, Schilder, Menüs, Besucher, Test-Werbung und Test-Shop
+const PARTY := ["#ffd02e", "#ff3f7a", "#2f86ea", "#23b567", "#ffffff"]
+const GOLD := ["#ffd02e", "#ffbf1f", "#fff1b0"]
+const PACKS := [["Handvoll Münzen", "1,99 €", 2, 2e3], ["Geldsack", "4,99 €", 8, 1e4], ["Container voll", "9,99 €", 24, 5e4], ["LKW-Ladung", "19,99 €", 72, 2e5]]
+const PLANETS := ["#5cc04c", "#19b3c9", "#e8a04a", "#8fc7ea", "#6f64d8"]
+const PLACES := [Vector2(-2.6, 5.4), Vector2(0, 12.9), Vector2(2.6, 5.4), Vector2(-11, 24.3), Vector2(0, 40.9), Vector2(11, 24.3)]
+const FOLK := ["Oma Erna", "Herr Yilmaz", "Lina", "Bürgermeister Kurt", "Amara", "Postbote Ben"]
+const BINS := ["Gelbe Tonne", "Papiertonne", "Glascontainer", "Restmüll"]
+const QUIZ := [["Joghurtbecher", 0], ["Alte Zeitung", 1], ["Leeres Marmeladenglas", 2], ["Kassenbon", 3], ["Konservendose", 0], ["Zerbrochenes Trinkglas", 3], ["Eierkarton aus Pappe", 1], ["Leere Shampooflasche", 0], ["Backpapier", 3], ["Weinflasche ohne Pfand", 2], ["Milchkarton", 0], ["Kaputte Tasse", 3], ["Versandkarton", 1]]
+const TOUR := [["Hallo %s! Ich bin Mia und zeige dir kurz, was es hier alles gibt.", "", ""], ["Das ist deine erste Halle. Tippe sie an, dann läuft das Band und du verdienst Münzen.", "sort", ""], ["Mit Münzen baust du Hallen aus. Ab bestimmten Stufen sehen sie anders aus und verdienen doppelt.", "press", ""], ["Mit einem Automaten läuft eine Halle ganz von allein.", "", "team"], ["Hier ist dein Park. Jedes Teil, das du verbesserst, erhöht den Verdienst.", "deco4", ""], ["Drei Nebenaufgaben warten hier. Schaffst du alle, öffnest du die Truhe.", "", "side"], ["Später reist du in andere Welten: Strand, Wüste, Winter und Mond.", "", "world"], ["Hier steht immer dein nächstes Ziel. Wenn es grün ist, hol dir die Belohnung. Viel Spaß!", "", "quest"]]
+var w: Dictionary
+var city: City
+var cam := Camera3D.new()
+var sfx := Sfx.new()
+var ui := Control.new()
+var tag_layer := Control.new()
+var notes := Control.new()
+var eye := Vector3(0, 1, 0) # x, Zoom, z
+var look := Vector3.ZERO
+var picked := ""
+var amount := 1
+var sheet := ""
+var away := 0.0
+var traveling := false
+var tags := {}
+var N := {} # wichtige Knoten der Bedienung
+var fingers := {}
+var pinch := 0.0
+var moved := 0.0
+var slow := 0.0
+var saved := 0.0
+var visit := {}
+var wait := 40.0
+var tour := -1
+var naming := false
+var side_key := ""
+var ad_left := -1.0
+var ad_done := Callable()
+var test := false
+
+static func now() -> float: return Time.get_unix_time_from_system() * 1000
+func _ready() -> void:
+	randomize(); test = OS.has_environment("RC_TEST"); var d = null
+	if FileAccess.file_exists("user://save.json"): d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+	if OS.has_environment("RC_SAVE"): d = JSON.parse_string(OS.get_environment("RC_SAVE"))
+	w = Rules.tidy(d, now()); away = Rules.offline(w, now()); w.coins += away; w.earned += away; if away < 1 or now() - w.since < 60000: away = 0.0
+	w.since = now()
+	add_child(cam); cam.fov = 46; cam.near = 2; cam.far = 320; cam.make_current(); add_child(sfx); sfx.on = not w.mute
+	var layer := CanvasLayer.new(); add_child(layer)
+	for c in [tag_layer, notes, ui]: c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; layer.add_child(c)
+	_build_ui(); _load_city(); home()
+	_pose(1000)
+	if not w.name: _ask_name()
+	elif not w.tour: _tour(0)
+func store() -> void:
+	if test: return
+	var f := FileAccess.open("user://save.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(w, "", true, true))
+func _notification(what: int) -> void: if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store()
+func _load_city() -> void:
+	if city: city.queue_free()
+	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w)
+
+# ---- Kamera ----
+func view() -> Vector2: return get_viewport().get_visible_rect().size
+func _clamp() -> void: eye.y = clampf(eye.y, 0.45, 1.75); eye.x = clampf(eye.x, -21, 21); eye.z = clampf(eye.z, -5.2 * CityMap.PITCH, 40)
+func _pose(dt: float) -> void:
+	var d := clampf(13.6 / (tan(deg_to_rad(cam.fov) / 2) * view().aspect()), 34, 76) * eye.y; var k := 1 - exp(-dt * (22.0 if fingers else 4.5))
+	look = look.lerp(Vector3(eye.x, 0, eye.z + d * 0.06), k); cam.position = cam.position.lerp(Vector3(eye.x, d * 0.78, eye.z + d * 0.68), k); if cam.position.distance_to(look) > 1: cam.look_at(look)
+	city.sun.directional_shadow_max_distance = d * 1.75
+func home(z := 0.0, zoom := 1.0) -> void: eye = Vector3(0, zoom, z); _clamp()
+func focus(id: String, zoom := 0.62) -> void: var p := city.spot(id); eye = Vector3(p.x * 0.9, minf(eye.y, zoom), p.z + (1 if Rules.at(id) >= 0 else 4)); _clamp()
+func screen(p: Vector3) -> Vector2: return cam.unproject_position(p)
+func ground(s: Vector2) -> Vector3: var o := cam.project_ray_origin(s); var d := cam.project_ray_normal(s); return o - d * o.y / d.y
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			fingers[e.index] = e.position
+			if fingers.size() == 1: moved = 0.0
+		else:
+			fingers.erase(e.index); if fingers.is_empty() and moved < 9 and not blocked(): tap_at(e.position)
+		pinch = 0.0
+	elif e is InputEventScreenDrag and fingers.has(e.index) and not blocked():
+		fingers[e.index] = e.position; moved += e.relative.length()
+		if fingers.size() >= 2: var l := fingers.values(); var gap: float = l[0].distance_to(l[1]); if pinch: eye.y *= pinch / maxf(gap, 1); _clamp()
+		if fingers.size() >= 2: pinch = fingers.values()[0].distance_to(fingers.values()[1])
+		elif moved > 9: var a := ground(e.position - e.relative); var b := ground(e.position); eye.x += clampf(a.x - b.x, -9, 9); eye.z += clampf(a.z - b.z, -9, 9); _clamp()
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not blocked(): eye.y *= 0.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1; _clamp()
+func blocked() -> bool: return naming or traveling or N.box.visible or sheet != "" or tour >= 0
+func tap_at(s: Vector2) -> void:
+	if visit.get("run", false):
+		if visit.kind == "chase" and city.thief and screen(city.spot("thief") + Vector3(0, 0.6, 0)).distance_to(s) < 60: _hit(); return
+		for o in (city.flames if visit.kind == "fire" else city.waste if visit.kind == "clean" else []): if o.visible and screen(o.position).distance_to(s) < 44: _collect(o); return
+	choose(city.at(ground(s), w.land))
+
+# ---- Schilder: überlappen nie ----
+func _tag(id: String) -> Button:
+	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.flat = true; var p := Kit.panel(Kit.INK, 13, Vector2(6, 5), 4, Color.WHITE); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(p); var h := Kit.row(6); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(h)
+	var n := Kit.panel(Kit.GREEN, 8, Vector2(7, 2), 0); n.mouse_filter = Control.MOUSE_FILTER_IGNORE; var nl := Kit.label("1", 15, Color.WHITE); n.add_child(nl); h.add_child(n); var v := Kit.col(2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.alignment = BoxContainer.ALIGNMENT_CENTER; var tl := Kit.label("", 14, Color.WHITE); v.add_child(tl); var br := Kit.bar(Color("#4fd67a"), 5); v.add_child(br); h.add_child(v); tag_layer.add_child(b)
+	b.set_meta("id", id); b.pressed.connect(func(): if not blocked() and moved < 9: choose(id))
+	tags[id] = {b = b, p = p, n = n, nl = nl, tl = tl, br = br, v = v, off = false, look = "", rank = 9}; return b
+func _write_tags() -> void:
+	var tm := now()
+	for i in 12:
+		var id: String = Rules.IDS[i]; var q: Dictionary = tags[id]; var n: int = w.halls[id]; var c := Rules.cost(i, n); var idle: bool = n and not w.auto[id] and not w.prog[id]; q.off = Rules.land_of(id) > w.land
+		_look(q, "tap" if idle else "hall" if n else "free", w.coins >= c, str(n) if n else "+", "Antippen!" if idle else Rules.fmt(Rules.pay(w, id) * (2 if Rules.boosted(w, tm) else 1)) if n else "%s\n%s" % [Rules.hall_name(w, id), Rules.fmt(c)]); q.br.visible = n > 0 and not idle; q.rank = 2 if idle else 3 if n else 4 if w.coins >= c else 5
+	for i in 10:
+		var q: Dictionary = tags["deco%d" % i]; var n: int = w.deco[i]; var c := Rules.price(w, "deco", str(i)); _look(q, "park" if n else "free", c > 0 and w.coins >= c, str(n) if n else "+", Rules.DECO[i][0] if n else "%s\n%s" % [Rules.DECO[i][0], Rules.fmt(c)]); q.br.visible = false; q.rank = 3 if n else 4 if w.coins >= c else 5; q.off = visit.get("run", false) and visit.kind in ["clean", "chase"]
+	for i in [1, 2]: var q: Dictionary = tags["land%d" % i]; q.off = i != w.land + 1; _look(q, "free", w.coins >= Rules.LANDS[i], "+", "Neues Land\n%s" % Rules.fmt(Rules.LANDS[i])); q.rank = 4
+	var v: Dictionary = tags.npc; v.off = visit.is_empty() or visit.run or not city.npc; v.rank = 1; if visit: _look(v, "npc", false, "!", visit.who)
+	v = tags.thief; v.off = city.thief == null; v.rank = 1; _look(v, "npc", false, "!", "Antippen!")
+	if picked and tags.has(picked): tags[picked].rank = 0
+	_place_tags()
+func _look(q: Dictionary, kind: String, can: bool, n: String, t: String) -> void:
+	if q.nl.text != n: q.nl.text = n
+	if q.tl.text != t: q.tl.text = t
+	var k := "%s%s%s" % [kind, can, picked == q.b.get_meta("id")]; if q.look == k: return
+	q.look = k; var back: Color = {tap = Color("#ffc021"), hall = Kit.INK, free = Color("#f3e6c8") if can else Color("#dccfb4"), park = Color("#14693a"), npc = Color("#ff4f86")}[kind]; var light: bool = kind in ["hall", "park", "npc"]
+	q.p.add_theme_stylebox_override("panel", Kit.style(back, 13, 0, Vector2(6, 5), Kit.SUN if picked == q.b.get_meta("id") else Color.WHITE, 4)); q.n.add_theme_stylebox_override("panel", Kit.style(Kit.GREEN if can else Color("#2f86ea") if kind in ["hall", "park", "tap"] else Kit.INK if kind == "npc" else Color("#a8997a"), 8, 0, Vector2(7, 2))); q.tl.add_theme_color_override("font_color", Color.WHITE if light else Kit.INK)
+func _place_tags() -> void:
+	var size := view(); var used: Array[Rect2] = [Rect2(screen(Vector3(-3.2, 4.3, 10)), Vector2.ZERO).expand(screen(Vector3(3.2, 2.75, 10)))]; var up: float = N.head.get_global_rect().end.y + 6; var down: float = (N.plot if N.plot.visible else N.talk if N.talk.visible else N.dock).get_global_rect().position.y - 4
+	for k in ["side", "map"]: if N[k].is_visible_in_tree(): used.append(N[k].get_global_rect().grow(4))
+	var list := tags.values(); list.sort_custom(func(a, b): return a.rank < b.rank)
+	for q in list:
+		var ok := false; var id: String = q.b.get_meta("id")
+		if not q.off and not (eye.y > 1.25 and q.rank == 5):
+			var at := screen(city.top(id))
+			for mini in ([false, true] if id.begins_with("deco") and q.rank < 4 else [false]):
+				q.v.visible = not mini; q.p.reset_size(); var s: Vector2 = q.p.get_combined_minimum_size(); var r := Rect2(at - Vector2(s.x / 2, s.y), s).grow(3)
+				if r.position.x < 0 or r.end.x > size.x or r.position.y < up or r.end.y > down or used.any(func(u): return u.intersects(r)): continue
+				used.append(r); ok = true; q.p.size = s; q.b.size = s; q.b.position = r.position + Vector2(3, 3); break
+		q.b.visible = ok
+		if ok and q.br.visible and w.prog.has(id): q.br.value = w.prog[id]
+
+# ---- Aufbau der Bedienung ----
+func _tool(name_: String, icon: String, text: String, fn: Callable) -> Button:
+	var b := Kit.button("", Kit.PAPER, func(): sfx.fx("tap"); fn.call(), 12, Kit.INK); b.custom_minimum_size = Vector2(76, 60); var v := Kit.col(0); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_bottom = -4; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(v); v.add_child(Kit.icon(icon, 26, Kit.INK)); var l := Kit.label(text, 12); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l); var d := Kit.dot(); b.add_child(d); d.position = Vector2(64, -6); N[name_] = b; N[name_ + "_dot"] = d; return b
+func _build_ui() -> void:
+	for id in Rules.IDS: _tag(id)
+	for i in 10: _tag("deco%d" % i)
+	for i in ["land1", "land2", "npc", "thief"]: _tag(i); tags[i].br.visible = false
+	var safe := MarginContainer.new(); safe.set_anchors_preset(Control.PRESET_FULL_RECT); safe.mouse_filter = Control.MOUSE_FILTER_IGNORE; ui.add_child(safe); N.safe = safe
+	var all := VBoxContainer.new(); all.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_theme_constant_override("separation", 0); safe.add_child(all)
+	# Kopf
+	var head := Kit.col(6); N.head = head; all.add_child(head); var h1 := Kit.row(8); head.add_child(h1); var purse := Kit.panel(Kit.INK, 18, Vector2(10, 5), 6, Color.WHITE); purse.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h1.add_child(purse); var pr := Kit.row(9); purse.add_child(pr); pr.add_child(Kit.icon("coin", 36)); var pv := Kit.col(-4); pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pr.add_child(pv)
+	N.cash = Kit.label("0", 25, Color.WHITE, Kit.title); N.rate = Kit.label("", 13, Color("#9df0ae")); pv.add_child(N.cash); pv.add_child(N.rate); var plus := Kit.button("+", Kit.GREEN, func(): sfx.fx("tap"); open("shop"), 26, Color.WHITE, Kit.title); plus.custom_minimum_size = Vector2(46, 44); pr.add_child(plus)
+	var snd := Kit.button("", Kit.PAPER, func(): w.mute = not w.mute; sfx.on = not w.mute; N.snd.modulate.a = 0.55 if w.mute else 1.0; store(), 12, Kit.INK); snd.icon = load("res://icons/sound.svg"); snd.expand_icon = true; snd.custom_minimum_size = Vector2(50, 54); snd.modulate.a = 0.55 if w.mute else 1.0; N.snd = snd; h1.add_child(snd)
+	var h2 := Kit.row(8); head.add_child(h2); N.quest = Kit.button("", Kit.PAPER, _claim, 14, Kit.INK); N.quest.size_flags_horizontal = Control.SIZE_EXPAND_FILL; N.quest.custom_minimum_size.y = 54; h2.add_child(N.quest); var qv := Kit.col(4); qv.set_anchors_preset(Control.PRESET_FULL_RECT); qv.offset_left = 12; qv.offset_right = -12; qv.offset_bottom = -4; qv.alignment = BoxContainer.ALIGNMENT_CENTER; qv.mouse_filter = Control.MOUSE_FILTER_IGNORE; N.quest.add_child(qv)
+	var qh := Kit.row(4); qh.mouse_filter = Control.MOUSE_FILTER_IGNORE; qv.add_child(qh); N.qt = Kit.label("", 15); N.qt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; N.qt.clip_text = true; N.qt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; qh.add_child(N.qt); N.qn = Kit.label("", 14); qh.add_child(N.qn); N.qb = Kit.bar(Kit.GREEN, 7); qv.add_child(N.qb)
+	N.boost = Kit.button("", Kit.VIOLET, func(): ad("Doppelter Verdienst für 2 Stunden", func(): Rules.boost(w, now()); store(); sfx.fx("turbo"); _top())); N.boost.custom_minimum_size = Vector2(84, 54); h2.add_child(N.boost); var bv := Kit.col(-5); bv.set_anchors_preset(Control.PRESET_FULL_RECT); bv.offset_bottom = -4; bv.alignment = BoxContainer.ALIGNMENT_CENTER; bv.mouse_filter = Control.MOUSE_FILTER_IGNORE; N.boost.add_child(bv); N.b1 = Kit.label("×2", 21, Color.WHITE, Kit.title); N.b2 = Kit.label("Werbung", 12, Color.WHITE); for l in [N.b1, N.b2]: l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; bv.add_child(l)
+	N.visit = Kit.button("", Color("#ff4f86"), func(): meet(), 15); N.visit.visible = false; N.visit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; head.add_child(N.visit)
+	N.job = Kit.panel(Kit.INK, 16, Vector2(12, 7), 5, Color.WHITE); N.job.visible = false; head.add_child(N.job); var jv := Kit.col(4); N.job.add_child(jv); N.jt = Kit.label("", 15, Color.WHITE); jv.add_child(N.jt); N.jb = Kit.bar(Kit.SUN, 7); jv.add_child(N.jb)
+	var gap := Control.new(); gap.size_flags_vertical = Control.SIZE_EXPAND_FILL; gap.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(gap)
+	# Knöpfe über der Leiste
+	N.tools = Kit.row(8); N.tools.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(N.tools); N.tools.add_child(_tool("side", "side", "Aufgaben", func(): open("side"))); var g2 := Control.new(); g2.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g2.mouse_filter = Control.MOUSE_FILTER_IGNORE; N.tools.add_child(g2); N.tools.add_child(_tool("map", "map", "Karte", func(): pick(""); home(-14 if eye.y < 1.5 else 0, 1.75 if eye.y < 1.5 else 1.0)))
+	var sp := Control.new(); sp.custom_minimum_size.y = 8; sp.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(sp)
+	# Bautafel
+	N.plot = Kit.panel(Kit.PAPER, 22, Vector2(16, 12), 8); all.add_child(N.plot); var v := Kit.col(8); N.plot.add_child(v); var ph := Kit.row(8); v.add_child(ph); N.pn = Kit.label("", 22, Kit.INK, Kit.title); ph.add_child(N.pn); N.pl = Kit.label("", 15, Kit.BROWN); N.pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ph.add_child(N.pl); ph.add_child(_close(func(): pick("")))
+	N.pb = Kit.bar(Color("#ffb21e"), 11); v.add_child(N.pb); N.pi = Kit.wrap("", 15); v.add_child(N.pi); N.more = Kit.button("", Kit.VIOLET, func(): sfx.fx("tap"); pick(""); open("shop"), 15); v.add_child(N.more); var pb := Kit.row(8); v.add_child(pb); N.build = Kit.button("", Kit.GREEN, _buy, 18); N.build.size_flags_horizontal = Control.SIZE_EXPAND_FILL; N.build.custom_minimum_size.y = 60; pb.add_child(N.build); N.many = Kit.button("×1", Color("#f3dcae"), func(): amount = 10 if amount == 1 else 0 if amount == 10 else 1; sfx.fx("tap"); _panel(), 15, Kit.INK); N.many.custom_minimum_size.x = 58; pb.add_child(N.many); N.auto = Kit.button("", Kit.VIOLET, _buy_auto, 15); N.auto.custom_minimum_size.x = 104; pb.add_child(N.auto); N.plot.visible = false
+	# Gespräch
+	N.talk = Kit.panel(Kit.PAPER, 22, Vector2(16, 14), 8); all.add_child(N.talk); var tv := Kit.col(8); N.talk.add_child(tv); N.tn = Kit.label("", 22, Kit.INK, Kit.title); tv.add_child(N.tn); N.tt = Kit.wrap("", 16); tv.add_child(N.tt); N.tb = Kit.col(7); tv.add_child(N.tb); N.talk.visible = false
+	var sp2 := Control.new(); sp2.custom_minimum_size.y = 8; sp2.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(sp2)
+	# Leiste
+	N.dock = Kit.panel(Kit.INK, 22, Vector2(4, 4), 6, Color.WHITE); all.add_child(N.dock); var dr := Kit.row(0); N.dock.add_child(dr)
+	for q in [["halls", "Hallen", func(): pick(""); home()], ["team", "Automaten", func(): open("team")], ["park", "Park", func(): pick(""); home(25, 0.95)], ["world", "Welten", func(): open("world")], ["shop", "Shop", func(): open("shop")]]:
+		var b := Button.new(); b.flat = true; b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 54; b.pressed.connect(func(): sfx.fx("tap"); q[2].call()); dr.add_child(b); var bx := Kit.col(1); bx.set_anchors_preset(Control.PRESET_FULL_RECT); bx.alignment = BoxContainer.ALIGNMENT_CENTER; bx.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(bx); bx.add_child(Kit.icon(q[0], 25)); var l := Kit.label(q[1], 12, Color.WHITE); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; bx.add_child(l); var dt := Kit.dot(); b.add_child(dt); dt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); dt.position += Vector2(12, 3); dt.size = Vector2(16, 16); N[q[0]] = b; N[q[0] + "_dot"] = dt
+	# Fenster
+	N.sheet = _shade(); N.box = _shade(0.6); N.trip = _shade(1.0)
+	var sh := Kit.panel(Kit.PAPER, 26, Vector2(14, 14), 10); sh.set_anchors_preset(Control.PRESET_FULL_RECT); N.sheet_panel = sh; N.sheet.add_child(sh); var sv := Kit.col(8); sh.add_child(sv); var st := Kit.row(8); sv.add_child(st); N.sn = Kit.label("", 27, Kit.INK, Kit.title); N.sn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; st.add_child(N.sn); st.add_child(_close(func(): sfx.fx("tap"); open("")))
+	N.scroll = ScrollContainer.new(); N.scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; N.scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sv.add_child(N.scroll); N.list = Kit.col(9); N.list.size_flags_horizontal = Control.SIZE_EXPAND_FILL; N.scroll.add_child(N.list)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); N.box.add_child(cc); var bp := Kit.panel(Kit.PAPER, 26, Vector2(20, 20), 14); bp.custom_minimum_size.x = 340; cc.add_child(bp); var bc := Kit.col(12); bp.add_child(bc); N.bn = Kit.label("", 25, Kit.INK, Kit.title); N.bn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; N.bn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; bc.add_child(N.bn); N.bt = Kit.wrap("", 16); N.bt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; bc.add_child(N.bt)
+	N.name = LineEdit.new(); N.name.max_length = 14; N.name.placeholder_text = "Dein Name"; N.name.alignment = HORIZONTAL_ALIGNMENT_CENTER; N.name.add_theme_font_override("font", Kit.bold); N.name.add_theme_font_size_override("font_size", 20); N.name.add_theme_color_override("font_color", Kit.INK); N.name.add_theme_color_override("caret_color", Kit.INK); N.name.add_theme_color_override("font_placeholder_color", Color(Kit.BROWN, 0.6)); N.name.add_theme_stylebox_override("normal", Kit.style(Color.WHITE, 14, 0, Vector2(12, 10), Kit.SOFT)); N.name.add_theme_stylebox_override("focus", Kit.style(Color.WHITE, 14, 0, Vector2(12, 10), Kit.VIOLET)); bc.add_child(N.name)
+	N.name.text_changed.connect(func(s): N.yes.disabled = Rules.clean_name(s) == ""); N.name.text_submitted.connect(func(_s): if not N.yes.disabled: _yes())
+	N.yes = Kit.button("", Kit.RED, _yes, 19); N.yes.custom_minimum_size.y = 58; bc.add_child(N.yes); N.no = Kit.button("", Color("#f3dcae"), func(): sfx.fx("tap"); _close_box(), 16, Kit.INK); bc.add_child(N.no)
+	var tc := CenterContainer.new(); tc.set_anchors_preset(Control.PRESET_FULL_RECT); N.trip.add_child(tc); var tcv := Kit.col(8); tc.add_child(tcv); N.t1 = Kit.label("Reise nach", 17, Color.WHITE); N.t2 = Kit.label("", 42, Kit.SUN, Kit.title); N.t3 = Kit.label("", 15, Color.WHITE); for l in [N.t1, N.t2, N.t3]: l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tcv.add_child(l)
+	N.ring = Panel.new(); N.ring.add_theme_stylebox_override("panel", Kit.style(Color(1, 1, 1, 0.12), 18, 0, Vector2.ZERO, Kit.SUN)); N.ring.mouse_filter = Control.MOUSE_FILTER_IGNORE; N.ring.visible = false; ui.add_child(N.ring)
+	get_viewport().size_changed.connect(_fit); _fit()
+func _close(fn: Callable) -> Button:
+	var b := Kit.button("×", Kit.PAPER, fn, 26, Kit.INK); b.custom_minimum_size = Vector2(44, 44)
+	for k in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	return b
+func _shade(a := 0.0) -> Control: var c := ColorRect.new(); c.color = Color(Kit.INK, a); c.set_anchors_preset(Control.PRESET_FULL_RECT); c.visible = false; ui.add_child(c); return c
+func _fit() -> void:
+	var s := view(); var side := maxf(8, (s.x - 480) / 2); var win := Vector2(DisplayServer.window_get_size()); var safe := DisplayServer.get_display_safe_area(); var k := s.y / maxf(1, win.y); var up := 8.0; var down := 8.0
+	if OS.has_feature("mobile"): up += safe.position.y * k; down += maxf(0, win.y - safe.end.y) * k
+	for q in [["left", side], ["right", side], ["top", up], ["bottom", down]]: N.safe.add_theme_constant_override("margin_" + q[0], int(q[1]))
+	sharp = 1.9 / maxf(1.0, win.y / maxf(1, s.y)); _quality()
+	N.sheet_panel.offset_left = side - 8; N.sheet_panel.offset_right = 8 - side; N.sheet_panel.offset_top = up + 62; N.sheet_panel.offset_bottom = 26
+
+# Bildqualität: höchstens so fein wie nötig, bei weniger als 28 Bildern pro Sekunde gröber
+var sharp := 1.0
+var ease_off := 0
+var laps := 0.0
+func _quality() -> void: get_viewport().scaling_3d_scale = clampf(minf(1, sharp) * [1.0, 0.8, 0.65, 0.5][ease_off], 0.4, 1.0); get_viewport().msaa_3d = Viewport.MSAA_4X if ease_off == 0 else Viewport.MSAA_2X if ease_off < 3 else Viewport.MSAA_DISABLED
+func _watch(dt: float) -> void:
+	laps += dt; if laps < 4: return
+	laps = 0; if city.t > 5 and Engine.get_frames_per_second() < 28 and ease_off < 3 and not test: ease_off += 1; _quality(); city.sun.directional_shadow_max_distance *= 0.8
+
+# ---- Hinweise ----
+func note(t: String, pos: Vector3, big := false) -> void:
+	var l := Kit.label(t, 34 if big else 21, Kit.SUN, Kit.title); l.add_theme_constant_override("outline_size", 10 if big else 7); l.add_theme_color_override("font_outline_color", Kit.INK); notes.add_child(l); l.reset_size(); var p := screen(pos) - l.size / 2; p.x = clampf(p.x, 6, maxf(6, view().x - l.size.x - 6)); l.position = p; l.pivot_offset = l.size / 2; l.scale = Vector2.ONE * 0.3
+	var q := l.create_tween(); q.tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); q.parallel().tween_property(l, "position:y", p.y - 50, 1.0).set_ease(Tween.EASE_OUT); q.tween_property(l, "modulate:a", 0.0, 0.25); q.tween_callback(l.queue_free)
+func here(y := 2.0) -> Vector3: return Vector3(eye.x, y, eye.z)
+func give(n: float) -> void: w.coins += n; store(); sfx.fx("cash"); city.burst(here(3), GOLD, 60, 8); _top()
+
+# ---- Auswählen, Bauen ----
+func pick(id: String) -> void:
+	if id and N.talk.visible: _talk(false)
+	picked = id; city.select(id); N.plot.visible = id != ""; _fit_tools(); _panel(); _write_tags.call_deferred()
+func _fit_tools() -> void: N.dock.visible = true; N.tools.visible = not N.talk.visible
+func choose(id: String) -> void:
+	if id == "npc": meet(); return
+	if id == "thief": _hit(); return
+	if id == "": pick(""); return
+	sfx.fx("start" if Rules.tap(w, id) else "tap")
+	if id == picked: _write_tags(); return
+	pick(id); var s := screen(city.top(id)); if eye.y > 1.25 or s.y < 170 or s.y > view().y - 380 or s.x < 50 or s.x > view().x - 50: focus(id, 0.8)
+func _count() -> int: return Rules.most(Rules.at(picked), w.halls[picked], w.coins) if amount == 0 else amount
+func _panel() -> void:
+	if picked == "": return
+	var i := Rules.at(picked); var n := 0; var price := 0.0; var act := "Bauen"; var to := 0; var from := 0; var auto := Rules.price(w, "auto", picked) if i >= 0 else 0.0
+	if i >= 0:
+		n = w.halls[picked]; var k := _count() if n else 1; to = Rules.next_mile(n); from = Rules.MILES.filter(func(m): return m <= n).back() if n >= 10 else 0; N.pn.text = Rules.hall_name(w, picked); price = Rules.price(w, "hall", picked, k); act = "Ausbauen +%d" % k if n else "Bauen"
+		var one := w.duplicate(); one.halls = w.halls.duplicate(); one.halls[picked] = maxi(1, n); N.pi.text = ("Ab Stufe %d: doppelter Verdienst%s" % [to, " und neues Aussehen" if Rules.LOOKS.has(to) else ""] if to else "Bringt %s Münzen je Durchlauf." % Rules.fmt(Rules.pay(w, picked))) if n else "Bringt %s Münzen alle %s Sekunden." % [Rules.fmt(Rules.pay(one, picked)), str(Rules.TIME[i]).replace(".0", "").replace(".", ",")]
+	elif picked.begins_with("deco"):
+		var d := int(picked.substr(4)); n = w.deco[d]; for m in Rules.DECO_LOOKS: if m > n and not to: to = m
+		from = 0; for m in Rules.DECO_LOOKS: if m <= n: from = m
+		N.pn.text = Rules.DECO[d][0]; price = Rules.price(w, "deco", str(d)); act = "Verbessern" if n else "Aufstellen"; var p := roundi(Rules.deco_step(w) * 100); N.pi.text = "Alles verdient +%d %%.%s" % [n * p, " Neues Aussehen ab Stufe %d." % to if to else ""] if n else "Jede Stufe: +%d %% auf den ganzen Verdienst." % p
+	else: N.pn.text = "Neues Land"; price = Rules.price(w, "land"); act = "Kaufen"; N.pi.text = "Platz für vier weitere Hallen."
+	N.pl.text = "Stufe %d" % n if n else ""; N.pb.visible = n > 0 and to > 0; if to: N.pb.value = float(n - from) / (to - from)
+	N.build.text = "%s\n%s" % [act, Rules.fmt(price)] if price else "Voll ausgebaut"; N.build.disabled = not price or w.coins < price; N.many.visible = i >= 0 and n > 0; N.many.text = "Max" if amount == 0 else "×%d" % amount; N.auto.visible = auto > 0; N.auto.text = "Automat\n%s" % Rules.fmt(auto); N.auto.disabled = w.coins < auto
+	var lack: float = price - w.coins; N.more.visible = price > 0 and lack > 0 and lack > Rules.rate(w, false) * 60 and w.tour; N.more.text = "Dir fehlen %s. Münzen holen" % Rules.fmt(lack)
+func _got(id: String, looks: bool) -> void:
+	store(); sfx.fx("land" if looks else "tap"); if looks: Input.vibrate_handheld(40)
+	city.refresh(w, id); var p := city.spot(id); p.y = 1.5; city.burst(p, PARTY if looks else GOLD, 70 if looks else 14, 9 if looks else 5)
+	if looks and not id.begins_with("land"): note("Neues Aussehen!" if id.begins_with("deco") or w.halls[id] > 1 else "Gebaut!", city.top(id), true)
+	_panel(); _write_tags(); _top()
+func _buy() -> void:
+	var id := picked
+	if Rules.at(id) >= 0:
+		var n: int = w.halls[id]; var m := Rules.next_mile(n); if not Rules.buy(w, "hall", id, _count() if n else 1): return
+		var looks := Rules.look(w.halls[id]) > Rules.look(n); if not looks and m and w.halls[id] >= m: note("Verdienst ×2!", city.top(id), true)
+		_got(id, looks)
+	elif id.begins_with("deco"):
+		var i := id.substr(4); var a := Rules.deco_look(w.deco[int(i)])
+		if Rules.buy(w, "deco", i): _got(id, Rules.deco_look(w.deco[int(i)]) > a)
+	elif Rules.buy(w, "land"): _got(id, true); pick("")
+func _buy_auto() -> void: if Rules.buy(w, "auto", picked): _got(picked, false); sfx.fx("land"); note("Läuft jetzt allein!", city.top(picked), true)
+
+# ---- Kopfzeile ----
+static func left(ms: float) -> String: var m := ceili(ms / 60000); return "%d Std. %d Min." % [m / 60, m % 60] if m >= 60 else "%d Min." % m
+func _top() -> void:
+	var tm := now(); var on := Rules.boosted(w, tm); var q := Rules.quest(w); var have := mini(q[3], Rules.have(w, q)); var done: bool = have >= q[3]; var r := Rules.rate(w) * (2 if on else 1)
+	N.cash.text = Rules.fmt(w.coins); N.rate.text = "%s pro Sekunde" % (Rules.fmt(r) if r >= 10 or r == 0 else ("%.1f" % r).replace(".", ",")); Kit.paint(N.quest, Color("#58d06f") if done else Kit.PAPER, Kit.INK); N.qt.text = "Hol dir %s Münzen!" % Rules.fmt(Rules.due(w)) if done else Rules.quest_text(w, q); N.qn.text = "%d/%d" % [have, q[3]] if q[3] > 1 and not done else ""; N.qb.value = float(have) / q[3]
+	N.b2.text = left(w.boost - tm).replace(" Std. ", " h ").replace(" Min.", " min") if on else "Werbung"; Kit.paint(N.boost, Color("#c98500") if on else Kit.VIOLET); N.boost.disabled = not Rules.can_boost(w, tm)
+	N.side_dot.visible = Rules.chest_ready(w) or Rules.sides(w, tm).any(func(s): return not s.got and Rules.side_have(w, s) >= s.need); var p := Rules.price(w, "world", str(w.open + 1)) if w.open < 4 else 0.0; N.world_dot.visible = p > 0 and p <= w.coins; N.team_dot.visible = Rules.IDS.any(func(id): var a := Rules.price(w, "auto", id); return a > 0 and a <= w.coins)
+func _claim() -> void:
+	var r := Rules.claim(w); if r: store(); sfx.fx("cash"); city.burst(here(3), GOLD, 50, 8); note("+" + Rules.fmt(r), here(), true); _top(); return
+	sfx.fx("tap"); var go: String = Rules.quest(w)[0]; if go in ["team", "world"]: open(go); return
+	var id := "land%d" % (w.land + 1) if go == "land" else go; focus(id); pick(id)
+
+# ---- Menüs ----
+func _row(c: String, t: String, info: String, act, fn: Callable, off := "") -> void:
+	var p := Kit.panel(Color("#fffdf6"), 16, Vector2(11, 9), 2); N.list.add_child(p); var h := Kit.row(11); p.add_child(h); var i := Panel.new(); i.custom_minimum_size = Vector2(32, 32); i.size_flags_vertical = Control.SIZE_SHRINK_CENTER; i.add_theme_stylebox_override("panel", Kit.style(Color(c), 10, 4)); h.add_child(i); var v := Kit.col(-1); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(v); v.add_child(Kit.wrap(t, 16)); if info: v.add_child(Kit.wrap(info, 13, Kit.BROWN))
+	var b := Kit.button(off if act == null else Rules.fmt(act) if act is float else act, Kit.GREEN, fn, 14); b.disabled = act == null or (act is float and w.coins < act); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; b.custom_minimum_size.x = 92; b.mouse_filter = Control.MOUSE_FILTER_PASS; h.add_child(b); p.mouse_filter = Control.MOUSE_FILTER_PASS
+func _head(t: String) -> void: N.list.add_child(Kit.label(t, 19, Kit.INK, Kit.title))
+func _hint(t: String) -> void: var p := Kit.panel(Color("#dff1ff"), 14, Vector2(12, 9), 0); p.add_child(Kit.wrap(t, 14)); p.mouse_filter = Control.MOUSE_FILTER_PASS; N.list.add_child(p)
+func _spend(type: String, id := "") -> void: if Rules.buy(w, type, id): store(); sfx.fx("land"); city.refresh(w); open(sheet); _top()
+func _pack(p: Array) -> float: return maxf(p[3], Rules.rate(w) * p[2] * 3600)
+func open(name_: String) -> void:
+	if name_: pick(""); if N.talk.visible: _talk(false)
+	var fresh := name_ != sheet; sheet = name_; N.sheet.visible = name_ != ""; for c in N.list.get_children(): N.list.remove_child(c); c.queue_free()
+	if fresh: N.scroll.scroll_vertical = 0
+	N.sn.text = {side = "Nebenaufgaben", world = "Welten", team = "Automaten", shop = "Münz-Shop"}.get(name_, "")
+	match name_:
+		"side":
+			var list := Rules.sides(w, now()); side_key = _side_key(); _hint("Schaffe alle drei, dann öffnest du die Truhe. Mit Werbung geht es schneller, ohne geht es auch.")
+			for i in list.size(): var q: Dictionary = list[i]; var h := Rules.side_have(w, q); var ready: bool = h >= q.need; var film: bool = Rules.SIDE[q.k][0] == "ad"; _row("#b9ad93" if q.got else "#1b9e45" if ready else "#ff8f1c", Rules.side_text(q), "%s von %s · Belohnung %s" % [Rules.fmt(h), Rules.fmt(q.need), Rules.fmt(Rules.side_pay(w))], null if q.got else "Abholen" if ready else "Ansehen" if film else "Werbung:\nfertig", _side.bind(i), "Erledigt")
+			_head("Truhe"); _row("#ffc21a", Rules.fmt(Rules.chest_pay(w)) + " Münzen", "Schon geöffnet" if w.side.chest else "%d von 3 Aufgaben geschafft" % list.filter(func(q): return q.got).size(), "Werbung:\nöffnen" if Rules.chest_ready(w) else null, func(): ad("die Truhe mit %s Münzen" % Rules.fmt(Rules.chest_pay(w)), func(): if Rules.chest_open(w, now()): store(); sfx.fx("won"); city.burst(here(3), PARTY, 90, 9)
+			; _top(); open("side")), "Leer" if w.side.chest else "Zu")
+			if w.side.chest: _row("#2f86ea", "Neue Aufgaben", "Kommen von selbst in " + left(maxf(0, w.side.next - now())), "Werbung:\nsofort", func(): ad("drei neue Nebenaufgaben", func(): if w.side.chest: w.side.next = 1.0
+			; Rules.sides(w, now()); store(); _top(); open("side")))
+		"world":
+			_hint("Jede Welt hat eigene Münzen und Hallen. Automaten verdienen auch dort weiter, wo du gerade nicht bist.")
+			for i in 5: var q: Dictionary = Rules.WORLDS[i]; var o = w if i == w.world else w.worlds[i]; var n := Rules.IDS.filter(func(id): return o.halls[id] > 0).size() if o else 1; _row(PLANETS[i], q.name + ("  ·  Pokal" if w.medals[i] else ""), "%d von 12 Hallen. %s" % [n, q.perk] if i <= w.open else q.perk, null if i == w.world else "Hinreisen" if i <= w.open else q.cost if i == w.open + 1 else null, func(): if i <= w.open or Rules.buy(w, "world", str(i)): travel(i)
+			, "Du bist hier" if i == w.world else "Noch zu")
+			_hint("Welt geschafft? Wer alle 12 Hallen baut, bekommt einen Pokal: +50 % Verdienst in allen Welten. Danach geht der Ausbau endlos weiter.")
+		"team":
+			_head("Hallen laufen allein"); for id in Rules.IDS: if w.halls[id]: _row("#a35bff", Rules.hall_name(w, id), "Läuft allein" if w.auto[id] else "Muss angetippt werden", null if w.auto[id] else Rules.price(w, "auto", id), _spend.bind("auto", id), "Läuft")
+			var tp := Rules.price(w, "truck"); _head("Betrieb"); _row("#ff8f1c", "%d von 5 LKW" % (w.trucks + 1), "Jeder weitere: +%d %% Verdienst" % (50 if w.world == 1 else 25), tp if tp else null, _spend.bind("truck"), "Voll"); _row("#1c4fa8", "Nachtschicht", "24 statt 6 Stunden Verdienst ohne dich" if w.world == 4 else "8 statt 2 Stunden Verdienst ohne dich", null if w.night else Rules.NIGHT, _spend.bind("night"), "Läuft")
+			_head("Hilfe"); _row("#ff4f86", "Dein Name", w.name, "Ändern", func(): open(""); _ask_name()); _row("#1f9fd8", "Einführung", "Zeigt dir noch einmal alles", "Starten", func(): open(""); _tour(0))
+		"shop":
+			var hold: float = w.free + Rules.HOUR / 2 - now(); var free := maxf(100, Rules.rate(w) * 600); _hint("Testbetrieb: Käufe sind hier kostenlos, es wird nichts abgebucht."); _head("Gratis"); _row("#23b567", Rules.fmt(free) + " Münzen", "Für ein kurzes Werbevideo", null if hold > 0 else "Ansehen", func(): ad(Rules.fmt(free) + " Münzen gratis", func(): w.free = now(); give(free); open("shop")), left(hold)); _head("Münzen kaufen")
+			var sum := maxf(1e4, Rules.rate(w) * 4 * 3600); if not w.starter: _row("#ff4f86", "Starterpaket", "%s Münzen und 2 Stunden doppelt, nur einmal" % Rules.fmt(sum), "2,99 €", func(): _test_buy("das Starterpaket", "2,99 €", func(): if not w.starter: w.starter = true; w.boost = maxf(now(), w.boost) + 2 * Rules.HOUR; give(sum)))
+			for p in PACKS: _row("#ffc21a", p[0], Rules.fmt(_pack(p)) + " Münzen", p[1], func(): _test_buy("„%s“" % p[0], p[1], func(): give(_pack(p))))
+			_head("Extra"); _row("#e9442c", "Werbefrei", "Belohnungen sofort, ohne Video", null if w.noads else "3,99 €", func(): _test_buy("„Werbefrei“", "3,99 €", func(): w.noads = true; store()), "Aktiv")
+func _test_buy(what: String, cost: String, done: Callable) -> void: ask("Testkauf", "Im App Store kostet %s später %s. Hier bekommst du es kostenlos zum Ausprobieren." % [what, cost], "Kostenlos testen", func(): done.call(); open("shop"))
+func _side_key() -> String: return str(w.side.list.map(func(q): return [q.k, q.got, Rules.side_have(w, q) >= q.need]), w.side.chest)
+func _side(i: int) -> void:
+	var q: Dictionary = w.side.list[i]; var n := Rules.side_claim(w, i); var film: bool = Rules.SIDE[q.k][0] == "ad"
+	if n: store(); sfx.fx("cash"); _top(); open("side"); ask("Geschafft!", "Du bekommst %s Münzen. Mit einem Werbevideo bekommst du das Fünffache." % Rules.fmt(n), "Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", func(): give(n * 4); open("side")), "Reicht mir"); return
+	ad("ein Schritt für deine Nebenaufgabe" if film else "Aufgabe geschafft: " + Rules.side_text(q), func(): if not film: q.skip = true
+	; store(); _top(); open("side"))
+
+# ---- Rückfrage und Werbeplatz ----
+func ask(t: String, text: String, yes: String, done: Callable, no := "Abbrechen") -> void: N.bn.text = t; N.bt.text = text; N.yes.text = yes; N.yes.disabled = false; N.no.text = no; N.no.visible = no != ""; N.name.visible = naming; N.box.visible = true; ad_done = done; ad_left = -1.0
+func ad(what: String, done: Callable) -> void:
+	var all := func(): Rules.tally(w, "ad"); done.call()
+	if w.noads: all.call(); return
+	ask("Werbeplatz (Test)", "Hier läuft in der App ein Werbevideo. Deine Belohnung: %s." % what, "Noch 5 Sekunden", all); ad_left = 5.0; N.yes.disabled = true
+func _close_box() -> void: N.box.visible = false; ad_left = -1.0; ad_done = Callable()
+func _yes() -> void: var f := ad_done; _close_box(); if f.is_valid(): f.call()
+func _ask_name() -> void:
+	naming = true; N.name.text = w.name; ask("Wie heißt du?", "Dein Name steht am Parktor und auf dem Flugzeug.", "Los geht's", func(): naming = false; w.name = Rules.clean_name(N.name.text); store(); city.set_player(w.name); if not w.tour: _tour(0)
+	, ""); N.yes.disabled = w.name == ""
+
+# ---- Einführung ----
+func _tour(i: int) -> void:
+	tour = i if i < TOUR.size() else -1; N.talk.visible = tour >= 0; _fit_tools(); if tour < 0: w.tour = true; store(); home(); return
+	var q: Array = TOUR[i]; pick(""); if q[1]: focus(q[1], 0.8)
+	else: home()
+	N.tn.text = "Mia"; N.tt.text = q[0] % w.name if q[0].contains("%s") else q[0]; _options([["Weiter" if i < TOUR.size() - 1 else "Spielen", func(): sfx.fx("tap"); _tour(i + 1), true]] + ([["Überspringen", func(): _tour(99), false]] if i == 0 else [])); N.tools.visible = true
+func _options(l: Array) -> void:
+	for c in N.tb.get_children(): N.tb.remove_child(c); c.queue_free()
+	for o in l: N.tb.add_child(Kit.button(o[0], Kit.RED if o[2] else Color("#f3dcae"), o[1], 17, Color.WHITE if o[2] else Kit.INK))
+
+# ---- Besucher ----
+func _levels() -> int: return w.halls.values().reduce(func(a, b): return a + b, 0)
+func _prize() -> float: return maxf(20, ceilf(Rules.rate(w, false) * 15))
+func come() -> void:
+	var k: int = w.jobs; var kind: String = "invest" if k % 3 < 2 else ["quiz", "fire", "clean", "chase", "grow"][(k / 3) % 5]; var i := (k / 3) % 6; var who: String = FOLK[i]
+	if kind == "invest": i = (k - k / 3) % 3; who = ["Frau Goldmann", "Herr Reich", "Frau Okoye"][i]
+	elif kind == "fire": who = "Feuerwehrfrau Lea"
+	elif kind == "chase": who = "Polizist Cem"
+	visit = {kind = kind, who = who, left = 100.0, run = false, done = false, more = false, have = 0, need = {clean = 8, fire = 8, chase = 5, grow = 5}.get(kind, 0), secs = {clean = 45.0, fire = 60.0, chase = 60.0, grow = 120.0}.get(kind, 0.0)}
+	city.person((city.info.folk as Array).find(who), city.fire(k) if kind == "fire" else PLACES[k % 6]); sfx.fx("siren" if kind in ["fire", "chase"] else "land"); _show_visit()
+func _show_visit() -> void:
+	N.visit.visible = not visit.is_empty() and not visit.run and not N.talk.visible; N.job.visible = visit.get("run", false); if visit: N.visit.text = {fire = "Feuer! %s, wir brauchen dich!" % w.name, chase = "Einsatz! Hilf der Polizei, %s!" % w.name, invest = "%s hat Geld für dich, %s!" % [visit.who, w.name]}.get(visit.kind, "%s braucht dich, %s!" % [visit.who, w.name])
+	_write_tags.call_deferred()
+func leave() -> void:
+	if visit.is_empty(): return
+	city.end_fire(); city.end_chase(); visit = {}; wait = 150; w.jobs += 1; store(); city.person(-1); for o in city.waste: o.visible = false
+	_talk(false)
+func _talk(on: bool) -> void:
+	if not on and visit.get("done", false): visit.done = false; leave(); return # Belohnung gibt es nur einmal
+	N.talk.visible = on; _fit_tools(); _show_visit()
+func say(t: String, l: Array) -> void: N.tn.text = visit.who; N.tt.text = t; _options(l)
+func meet() -> void:
+	if visit.is_empty() or visit.run or visit.done: return
+	sfx.fx("tap"); open(""); pick(""); focus("npc", 0.5); _talk(true); var hi := "Hallo %s! " % w.name; var no := ["Heute nicht", leave, false]
+	match visit.kind:
+		"invest":
+			var n := maxf(250, ceilf(Rules.rate(w, false) * 900)); say("%sDein Betrieb gefällt mir. Ich investiere %s Münzen. Schau dafür ein kurzes Werbevideo an." % [hi, Rules.fmt(n)], [["Werbung ansehen", func(): ad("%s Münzen von %s" % [Rules.fmt(n), visit.get("who", "")], func(): if visit and not visit.done: visit.done = true; Rules.tally(w, "invest"); give(n); say("Abgemacht! %s Münzen gehören dir. Viel Erfolg, %s!" % [Rules.fmt(n), w.name], [["Danke!", leave, true]])
+			), true], ["Nein danke", leave, false]])
+		"quiz":
+			if not visit.has("q"): visit.q = QUIZ.pick_random()
+			var l := []; for i in 4: l.append([BINS[i], _answer.bind(i), false])
+			say("%sWohin gehört das? %s. Belohnung: %s Münzen." % [hi, visit.q[0], Rules.fmt(_prize())], l)
+		_: say("%s%s Belohnung: %s Münzen." % [hi, {clean = "Im Park liegt Müll! Sammelst du die 8 Teile in 45 Sekunden ein?", fire = "Im Wohnhaus brennt es! Tippe auf die Flammen und hilf uns löschen.", chase = "Ein Müllsünder flieht! Tippe 5-mal auf sein Auto, dann stoppen wir ihn.", grow = "Schaffst du 5 neue Hallen-Stufen in 2 Minuten?"}[visit.kind], Rules.fmt(_prize())], [["Ja, gern!", _begin, true], no])
+func _more(n: float, bye: String) -> Array: return [["Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", func(): if visit.get("done", false) and not visit.more: visit.more = true; give(n * 4); say("Noch einmal %s Münzen für dich. Danke, %s!" % [Rules.fmt(n * 4), w.name], [["Tschüss!", leave, true]])
+), true], [bye, leave, false]]
+func _answer(i: int) -> void:
+	if visit.done: return
+	visit.done = true; Rules.tally(w, "help"); var ok: bool = i == visit.q[1]; var n := _prize() if ok else ceilf(_prize() / 4); give(n)
+	say("Richtig, %s! Danke! Du bekommst %s Münzen." % [BINS[i], Rules.fmt(n)] if ok else "Fast! Richtig ist: %s. Für deine Hilfe gibt es trotzdem %s Münzen." % [BINS[visit.q[1]], Rules.fmt(n)], _more(n, "Tschüss!") if ok else [["Tschüss!", leave, true]])
+func _begin() -> void:
+	visit.run = true; visit.left = visit.secs; visit.base = _levels(); N.talk.visible = false; _fit_tools()
+	match visit.kind:
+		"clean": for o in city.waste: o.visible = true
+		"fire": city.help(); sfx.fx("siren"); var f: Vector3 = city.flames[1].position; eye = Vector3(f.x - signf(f.x) * 2, 0.5, f.z + 1)
+		"chase": sfx.fx("siren"); eye.y = 0.6; if not city.chase(): leave(); return
+		"grow": home()
+	if visit.kind == "clean": eye = Vector3(0, 0.75, 25)
+	_clamp(); _show_visit()
+func _collect(o: Node3D) -> void: o.visible = false; visit.have += 1; sfx.fx("start"); city.burst(o.position, ["#9fdcff", "#5fb8ff", "#ffffff"] if visit.kind == "fire" else GOLD, 18, 5)
+var hit_at := 0.0
+func _hit() -> void: if visit.get("run", false) and city.thief and city.t - hit_at > 0.25: hit_at = city.t; visit.have += 1; city.thief.speed += 0.35; sfx.file("slam", 0.5, 1.3); city.burst(city.spot("thief") + Vector3(0, 1, 0), PARTY, 16, 5)
+var spray := 0.0
+func _step_visit(dt: float) -> void:
+	if blocked(): return
+	if visit.is_empty(): wait -= dt; if wait <= 0 and w.tour: come()
+	if visit.is_empty() or N.talk.visible: return
+	visit.left -= dt; if not visit.run: if visit.left <= 0: leave()
+	if not visit.get("run", false): return
+	if visit.kind == "grow": visit.have = mini(5, _levels() - visit.base)
+	if visit.kind == "fire" and city.engine_there(): spray += dt; if spray > 3: spray = 0; for f in city.flames: if f.visible: _collect(f); break
+	if visit.kind == "chase" and fingers.is_empty(): var p := city.spot("thief"); eye.x = p.x; eye.z = p.z; _clamp()
+	N.jt.text = "%s  ·  %d/%d  ·  %d s" % [{clean = "Tippe den Müll an", fire = "Tippe auf die Flammen", chase = "Tippe auf das Auto", grow = "Baue Hallen aus"}[visit.kind], visit.have, visit.need, ceili(visit.left)]; N.jb.value = visit.left / visit.secs
+	var ok: bool = visit.have >= visit.need; if not ok and visit.left > 0: return
+	visit.run = false; pick(""); city.end_chase(); for o in city.waste: o.visible = false
+	if ok: var n := _prize(); Rules.tally(w, "help"); give(n); sfx.fx("land"); _talk(true); visit.done = true; say("%sSuper gemacht, %s, vielen Dank! Hier sind %s Münzen." % [{fire = "Das Feuer ist aus! ", chase = "Wir haben ihn! "}.get(visit.kind, ""), w.name, Rules.fmt(n)], _more(n, "Gern geschehen!"))
+	else: city.end_fire(); _talk(true); visit.done = true; say("Schade, die Zeit ist um. Beim nächsten Mal klappt es bestimmt!", [["Bis bald!", leave, true]])
+
+# ---- Reise in eine andere Welt ----
+func travel(i: int) -> void:
+	if traveling or i == w.world: return
+	traveling = true; if visit: visit.done = false; leave()
+	open(""); pick(""); N.t2.text = Rules.WORLDS[i].name; N.t3.text = Rules.WORLDS[i].perk; N.trip.visible = true; N.trip.modulate.a = 1; sfx.fx("air"); await get_tree().create_timer(0.15).timeout
+	var n := Rules.enter(w, i, now()); store(); _load_city(); wait = 40; away = n if n >= 1 else 0.0; home(); _pose(1000); cam.position += Vector3(0, 26, 16); _top(); _write_tags()
+	await get_tree().create_timer(0.6).timeout; var q := create_tween(); q.tween_property(N.trip, "modulate:a", 0.0, 0.35); await q.finished; N.trip.visible = false; traveling = false
+func _finale() -> void:
+	w.party = false; store(); sfx.fx("won"); city.burst(here(4), PARTY, 140, 11); var rest: bool = w.medals.has(false)
+	ask("%s geschafft!" % Rules.WORLDS[w.world].name, "Pokal für dich, %s! Du verdienst jetzt in allen Welten +50 %%. %s" % [w.name, "Reise weiter oder baue hier endlos aus." if rest else "Alle fünf Welten sind geschafft! Der Ausbau geht endlos weiter."], "Zu den Welten", func(): open("world"), "Hier weiterbauen")
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.1); var shown := 0
+	for q in Rules.tick(w, dt, now()): var p := city.spot(q[0]) + Vector3(1.8, 1.6, 0.8); if shown < 2 and eye.y < 1.25 and cam.is_position_in_frustum(p) and city.t - city.coin_at.get(q[0], -9.0) > 2.2 and not N.sheet.visible: var s := screen(p); if s.y > 190 and s.y < view().y - 160: city.coin_at[q[0]] = city.t; shown += 1; note("+" + Rules.fmt(q[1]), p)
+	_watch(dt); city.step(dt, w, eye); _pose(dt); _step_visit(dt); _place_tags()
+	if ad_left > 0: ad_left -= dt; N.yes.text = "Noch %d Sekunden" % ceili(ad_left) if ad_left > 0 else "Belohnung holen"; N.yes.disabled = ad_left > 0
+	var target: Control = N.get(TOUR[tour][2]) if tour >= 0 and TOUR[tour][2] else null; N.ring.visible = target != null; if target: var r := target.get_global_rect().grow(5 + sin(city.t * 5) * 2); N.ring.position = r.position; N.ring.size = r.size
+	slow += dt; saved += dt; if saved > 8: saved = 0; store()
+	if slow < 0.25: return
+	if naming: N.yes.disabled = Rules.clean_name(N.name.text) == "" # Handy-Tastaturen melden Änderungen nicht
+	slow = 0; _top(); _panel(); _write_tags(); if sheet == "side" and not N.box.visible and side_key != _side_key(): open("side")
+	if not blocked() and not N.talk.visible:
+		if w.party: _finale()
+		elif away: var n := away; away = 0; ask("Willkommen zurück, %s!" % w.name, "%s: %s Münzen sind ohne dich dazugekommen." % [Rules.WORLDS[w.world].name, Rules.fmt(n)], "Verdoppeln (Werbung)", func(): ad("noch einmal %s Münzen" % Rules.fmt(n), func(): give(n)), "Danke")

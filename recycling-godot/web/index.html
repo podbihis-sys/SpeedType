@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Recycling-Chaos (Godot)</title>
+<meta name="claude:search" content="Idle-Aufbauspiel in 3D rund ums Recycling, gebaut mit der Godot-Engine. Man baut Hallen, Automaten und einen Park aus, erfüllt Aufgaben und reist durch fünf Welten. Helle Spielzeug-Optik mit Straßenverkehr. Werbung und Käufe sind nur Test.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1b3d; touch-action: none; overscroll-behavior: none; }
+canvas { display: block; outline: none; }
+#load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; background: #1b9e45; color: #fff; text-align: center; font: 800 17px/1.4 Nunito, system-ui, sans-serif; }
+#load img { width: 132px; height: 132px; border-radius: 30px; box-shadow: 0 8px 0 #0f6a2c; }
+#load h1 { margin: 0; font-size: 38px; line-height: 1.05; }
+#bar { width: min(280px, 74vw); height: 16px; border-radius: 9px; background: #0f6a2c; overflow: hidden; }
+#fill { width: 0; height: 100%; border-radius: 9px; background: #ffc72e; }
+#text { margin: 0; max-width: 34ch; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="load"><img src="index.icon.png" alt=""><h1>Recycling-Chaos</h1><div id="bar"><div id="fill"></div></div><p id="text">Lädt, beim ersten Mal rund 27 MB</p></div>
+<script src="index.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id), fail = (t) => { $('bar').hidden = true; $('text').textContent = t; };
+  // Die Engine liegt gepackt daneben und wird hier entpackt
+  const plain = window.fetch.bind(window);
+  window.fetch = async (url, opt) => {
+    if (!String(url?.url || url).includes('index.wasm')) return plain(url, opt);
+    const res = await plain('engine.gz'); if (!res.ok) throw new Error('Engine fehlt (' + res.status + ')');
+    const data = await res.arrayBuffer(), head = new Uint8Array(data, 0, 2), body = head[0] === 0x1f && head[1] === 0x8b ? new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')) : data;
+    return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+  };
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length || !window.DecompressionStream) fail('Dieser Browser ist zu alt für das Spiel. Bitte Chrome oder Safari aktualisieren.');
+  else new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: true, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
+    .startGame({ onProgress: (a, b) => { if (b) $('fill').style.width = Math.round(100 * a / b) + '%'; if (a && a >= b) $('text').textContent = 'Startet …'; } })
+    .then(() => $('load').remove(), (e) => { console.error(e); fail('Das Spiel konnte nicht starten: ' + (e?.message || e)); });
+}
+</script>
+</body>
+</html>
