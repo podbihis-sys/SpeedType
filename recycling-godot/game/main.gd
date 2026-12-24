@@ -69,7 +69,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store(); stats.store(); shift.pause()
 func _load_city() -> void:
 	if city: city.queue_free()
-	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w)
+	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w); city.haul.sold.connect(_sold)
 
 # ---- Kamera ----
 func view() -> Vector2: return get_viewport().get_visible_rect().size
@@ -214,6 +214,10 @@ func _watch(dt: float) -> void:
 	laps = 0; if city.t > 5 and Engine.get_frames_per_second() < 28 and ease_off < 3 and not test: ease_off += 1; _quality(); city.sun.directional_shadow_max_distance *= 0.8
 
 # ---- Hinweise ----
+# Ein LKW hat Ware zum Kunden gebracht: so viel, wie alle Hallen in 12 Sekunden schaffen
+func _sold(pos: Vector3) -> void:
+	var n := maxf(50, floorf(Rules.rate(w, false) * 12)) * (2 if Rules.boosted(w, now()) else 1); w.coins += n; w.earned += n; Rules.tally(w, "earn", n)
+	if not shift.on and not N.sheet.visible and cam.is_position_in_frustum(pos): note("Kunde bezahlt: +" + Rules.fmt(n), pos); city.burst(pos, GOLD, 24, 5); sfx.fx("cash")
 func note(t: String, pos: Vector3, big := false) -> void:
 	var l := Kit.label(t, 34 if big else 21, Kit.SUN, Kit.title); l.add_theme_constant_override("outline_size", 10 if big else 7); l.add_theme_color_override("font_outline_color", Kit.INK); notes.add_child(l); l.reset_size(); var p := screen(pos) - l.size / 2; p.x = clampf(p.x, 6, maxf(6, view().x - l.size.x - 6)); l.position = p; l.pivot_offset = l.size / 2; l.scale = Vector2.ONE * 0.3
 	var q := l.create_tween(); q.tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); q.parallel().tween_property(l, "position:y", p.y - 50, 1.0).set_ease(Tween.EASE_OUT); q.tween_property(l, "modulate:a", 0.0, 0.25); q.tween_callback(l.queue_free)
@@ -320,7 +324,7 @@ func open(name_: String) -> void:
 			if hand.is_empty(): _hint("Alle gebauten Hallen laufen allein.")
 			_head("Maschinen: Halle verdient doppelt"); for id in Rules.IDS: if w.auto[id] and w.mach[id] < 3: _row("#19b3c9", "%s für %s" % [Rules.MACH[w.mach[id]][0], Rules.hall_name(w, id)], "%d von 3 Maschinen" % w.mach[id], Rules.price(w, "mach", id), _spend.bind("mach", id))
 			if full: _hint("%d Hallen haben schon alle drei Maschinen." % full if full > 1 else "Eine Halle hat schon alle drei Maschinen.")
-			var tp := Rules.price(w, "truck"); _head("Betrieb"); _row("#ff8f1c", "%d von 5 LKW" % (w.trucks + 1), "Jeder weitere: +%d %% Verdienst" % (50 if w.world == 1 else 25), tp if tp else null, _spend.bind("truck"), "Voll"); _row("#1c4fa8", "Nachtschicht", "24 statt 6 Stunden Verdienst ohne dich" if w.world == 4 else "8 statt 2 Stunden Verdienst ohne dich", null if w.night else Rules.NIGHT, _spend.bind("night"), "Läuft")
+			var tp := Rules.price(w, "truck"); _head("Betrieb"); _row("#ff8f1c", "%d von 4 Zusatz-LKW" % w.trucks, "Jeder weitere: +%d %% Verdienst" % (50 if w.world == 1 else 25), tp if tp else null, _spend.bind("truck"), "Voll"); _row("#1c4fa8", "Nachtschicht", "24 statt 6 Stunden Verdienst ohne dich" if w.world == 4 else "8 statt 2 Stunden Verdienst ohne dich", null if w.night else Rules.NIGHT, _spend.bind("night"), "Läuft")
 			_head("Sonderschicht"); _row("#23b567", "Sortier-Automat" + (", Stufe %d" % w.robot if w.robot else ""), "Sortiert den Müll in der Schicht selbst", Sort.ROBOT_PRICE[w.robot] if w.robot < 5 else null, func(): _gear(Sort.ROBOT_PRICE[w.robot], func(): w.robot += 1; w.autoOn = true), "Voll")
 			for q in Sort.HELP: _row("#ff4f86", q[1], q[2], null if w.managers[q[0]] else q[3], func(): _gear(q[3], func(): w.managers[q[0]] = true), "Dabei")
 			for i in 4: var k: String = Sort.MATS[i]; var u: int = w.up[k]; _row(Shift.COLORS[i], "Tonne " + Sort.NAMES[i], "+%d Plätze" % u if u > 1 else "+1 Platz" if u else "Jede Stufe: ein Platz mehr", Sort.PRICES[u] if u < 3 else null, func(): _gear(Sort.PRICES[u], func(): w.up[k] += 1), "Voll")

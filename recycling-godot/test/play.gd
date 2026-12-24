@@ -40,13 +40,17 @@ func run() -> void:
 	# Regal, Depot, Versand, Fuhrpark und Fahrräder
 	var kept: Dictionary = m.w.duplicate(true); m.w.land = 4; for id in ["press", "rack", "depot", "shred", "melt", "bench", "bike", "robot", "power", "ship"]: m.w.halls[id] = 1
 	m.w.deco[3] = 5; m.city.refresh(m.w); await wait(0.2); var Y := func(id): return m.city.plots[Rules.at(id)].plant
-	ok("Jede Halle hat ihren eigenen Ablauf", ["shred", "melt", "bench", "bike", "robot", "power"].all(func(id): return Y.call(id) is Plant) and ["rack", "depot", "ship"].all(func(id): return Y.call(id) is Yard))
+	ok("Jede Halle hat ihren eigenen Ablauf", ["shred", "melt", "bench", "bike", "robot", "power", "ship"].all(func(id): return Y.call(id) is Plant) and ["rack", "depot"].all(func(id): return Y.call(id) is Yard))
 	var rg: Yard = Y.call("rack"); var full_of := func(): return rg.goods.filter(func(o): return o.visible).size()
 	rg.prog = 0.05; rg.step(0.01, true, true); var before: int = full_of.call(); rg.prog = 0.4; rg.step(0.01, true, true); var carry := rg.held.visible; rg.prog = 0.95; rg.step(0.01, true, true); ok("Stapler lagert eine Kiste ins Regal ein", carry and not rg.held.visible and full_of.call() == before + 1)
-	var vs: Yard = Y.call("ship"); vs.prog = 0.3 / vs.parts; vs.step(0.01, true, true); var i0: int = Yard.count.ship * vs.parts % 2; var empty: bool = not vs.trucks[i0][1].visible; vs.prog = 0.9 / vs.parts; vs.step(0.01, true, true); ok("Kran setzt den Container auf den LKW", empty and vs.trucks[i0][1].visible)
-	var dp: Yard = Y.call("depot"); var seen := false; for i in 60: dp.prog = fmod(i / 20.0, 1.0); dp.step(0.01, true, true); seen = seen or dp.trucks.any(func(q): return q[1][0].visible and q[1][1].visible)
-	ok("Depot belädt LKW", seen)
-	for i in 6000: m.city.haul.step(0.05, m.w); m.city.traffic.step(0.05); if m.city.haul.done.trash and m.city.haul.done.dump and m.city.haul.done.unit > 3: break
+	var seen_in := {}; var never := true; var paid: float = m.w.coins; for id in ["wash", "depot", "ship"]: m.w.halls[id] = 1; m.w.auto[id] = true
+	m.w.halls.press = 1; m.city.refresh(m.w); var H: Haul = m.city.haul
+	for i in 5000:
+		H.step(0.05, m.w); m.city.passes.step(0.05, m.w); m.city.traffic.step(0.05)
+		for id in m.city.passes.halls: for g in m.city.passes.halls[id].list: never = never and g.c.node.visible; if g.state == "in" and g.d > Pass.HALF + 3 and (g.units.all(func(u): return u.visible) if g.units else g.load.visible if g.load else g.mud == 0): seen_in[id] = true
+		if H.done.trash and H.done.dump and H.done.unit > 3 and H.done.sold and seen_in.size() > 2: break
+	ok("Waschstraße, Depot und Versand: von der Straße herein, fertig wieder hinaus", never and ["wash", "depot", "ship"].all(func(id): return seen_in.has(id)))
+	ok("Kunde bezahlt die Lieferung", H.done.sold > 0 and m.w.coins > paid); ok("Vier LKW mit festen Aufgaben", Haul.ROLES.all(func(r): return H.trucks.any(func(q): return q.role == r)))
 	ok("LKW holen Müll, kippen ihn aus und liefern Ware", m.city.haul.done.trash > 0 and m.city.haul.done.dump > 0 and m.city.haul.done.unit > 3)
 	ok("Fahrräder im Park werden gefahren", m.city.riders.filter(func(q): return q[0].visible or q[1].out).size() >= 5)
 	for k in kept: m.w[k] = kept[k]

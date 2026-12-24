@@ -31,6 +31,8 @@ var thief: Traffic.Car
 var lamps: MultiMesh
 var spots := []
 var haul: Haul
+var passes: Pass
+var gone := [] # fährt noch weiter, bis es außer Sicht ist
 var heli: Node3D
 var rotor: Node3D
 var plane: Node3D
@@ -68,6 +70,7 @@ func setup(w: int, player: String) -> void:
 	put("ground_%d" % w, self, raw_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; put("world_%d" % w, self, raw_mat)
 	put("mark_%d" % w, self, look_mat, Vector3(0, 0, CityMap.FRONT - CityMap.ROWS * CityMap.PITCH - 9), 1.0).position.y = Harbor.SEA if w == 1 else 0.0 # Wahrzeichen am Ende der Hauptstraße
 	mark = _plane(CityMap.LOT.x - 0.1, CityMap.LOT.y - 0.1, _flat("#fff3b8"), Vector3.ZERO); mark.visible = false
+	passes = Pass.new(); add_child(passes); passes.setup(self); traffic.seen = passes.seen
 	# Grundstücke
 	for i in Rules.IDS.size():
 		var p := CityMap.lot(i); var g := Node3D.new(); add_child(g); g.position = p
@@ -80,8 +83,8 @@ func setup(w: int, player: String) -> void:
 	# Schild am Parktor und Banner
 	sign_label = _label(self, Vector3(0, 3.5, 10.12), 96, Color.WHITE, 0.0092)
 	# Verkehr
-	for i in 11: _drive("car_%d" % (i % 7), 2.1, 3.6 + randf() * 0.8)
-	for i in 6: _drive("bike_%d" % (i % 4), 1.7, 2.7)
+	for i in 6: _drive("car_%d" % (i % 7), 2.1, 3.6 + randf() * 0.8)
+	for i in 4: _drive("bike_%d" % (i % 4), 1.7, 2.7)
 	for q in [["police", 2.1, 3.8, -0.1, 1.14, 0.24], ["fireTruck", 3.4, 3.2, 1.1, 1.62, 0.32], ["ambulance", 2.5, 3.6, 0.5, 1.5, 0.3]]:
 		var c := _drive(q[0], q[1], q[2]); beat[q[0]] = c; if c: _siren(c.node, q[3], q[4], q[5])
 	haul = Haul.new(); add_child(haul); haul.setup(self); _lights()
@@ -139,7 +142,7 @@ func _build(b: Dictionary, n: int) -> void:
 	_extras(b)
 	var i := Rules.at(b.id); if Plants.ALL[world][i]: var p := Plant.new(); b.g.add_child(p); p.setup(self, b.id, n); b.plant = p; b.h = 5.0; return
 	put("hall_%s_%d" % [b.id, n], b.g); blob(b.g, Vector2(13, 8.4), 0.09, 0.45, 2.6, -4.2)
-	var p: Node3D = Works.new() if b.id in ["sort", "press"] else Yard.new() if b.id in ["rack", "depot", "ship"] else Plant.new(); b.g.add_child(p); b.plant = p; b.h = 4.4 + n * 0.72 if b.id == "rack" else 4.6
+	var p: Node3D = Works.new() if b.id in ["sort", "press"] else Yard.new() if b.id in ["rack", "depot"] else Plant.new(); b.g.add_child(p); b.plant = p; b.h = 4.4 + n * 0.72 if b.id == "rack" else 4.6
 	if p is Plant: p.setup(self, b.id, n)
 	else: p.setup(self, b.id)
 	if b.id == "melt": for s in info.steam.melt.slice(0, n): _steam(b.g, Vector3(s[0] * S, s[1] * S, 1.2 + s[2] * S))
@@ -170,7 +173,7 @@ func refresh(w: Dictionary, fresh := "") -> void:
 		var mach: int = w.mach[b.id]; if b.n != n: b.m = mach; _build(b, n)
 		elif b.m != mach: b.m = mach; _extras(b)
 		b.g.visible = own and n > 0; b.empty.visible = own and not n; b.wild.visible = not own; b.pads[0].visible = own; b.pads[1].visible = not own; if fresh == b.id: b.pop = 0.35 if was == n else 0.0
-	haul.grow(w.trucks + 1)
+	haul.grow(w)
 
 # ---- Orte ----
 func spot(id: String) -> Vector3:
@@ -230,7 +233,7 @@ func chase() -> bool:
 	if not thief: thief = _drive("thief", 2.1, 2.6)
 	return thief != null
 func end_chase() -> void:
-	if thief: traffic.remove(thief); thief.node.queue_free(); thief = null
+	if thief: thief.speed = 3.4; gone.append(thief); thief = null
 	if beat.police: traffic.send(beat.police, null)
 	chased = null
 
@@ -257,6 +260,7 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 		if "prog" in b.plant: b.plant.prog = w.prog[b.id]
 		b.plant.step(dt, run, auto)
 	if thief and thief.e != chased: chased = thief.e; if beat.police: traffic.send(beat.police, thief.e)
+	for c in gone.duplicate(): if not c.curve and traffic.taken.get(c.e.b) != c and not passes.seen(c.p): gone.erase(c); traffic.remove(c); c.node.queue_free()
 	for i in spots.size():
 		var s := traffic.light(spots[i][0]); if s == spots[i][3]: continue
 		spots[i][3] = s; for k in 3: lamps.set_instance_color(i * 3 + k, [Color(2.4, 0.25, 0.15), Color(2.2, 1.5, 0.1), Color(0.3, 2.4, 0.7)][k] if s == "ryg"[k] else [Color("#4a1512"), Color("#4a3a10"), Color("#0f3d1c")][k])
@@ -267,11 +271,11 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 	heli.position.y += y * minf(1, dt * 1.5); rotor.rotation.y = t * 23; _blink(heli, thief != null or not blaze.is_empty())
 	var px := fmod(t + 20, 40) * 8 - 75; plane.visible = px < 85; plane.position = Vector3(px, 13.5 + sin(t) * 0.3, [16, -9, 33, -26][int((t + 20) / 40) % 4]); plane.rotation.x = sin(t * 0.8) * 0.06
 	for i in 8: if flames[i].visible: flames[i].scale = Vector3(1 + sin(t * 9 + i * 2) * 0.14, 1 + sin(t * 13 + i) * 0.22, 1)
-	traffic.step(minf(dt, 0.1)); haul.step(minf(dt, 0.1), w); for c in traffic.cars: c.node.position = Vector3(c.p.x, 0.05, c.p.y); c.node.rotation.y = c.a
+	traffic.step(minf(dt, 0.1)); haul.step(minf(dt, 0.1), w); passes.step(minf(dt, 0.1), w); for c in traffic.cars: c.node.position = Vector3(c.p.x, 0.05, c.p.y); c.node.rotation.y = c.a
 	park.step(minf(dt, 0.1))
 	for i in 8: var q: Dictionary = walkers[i][1]; var n: Node3D = walkers[i][0]; n.visible = not q.out; n.position = Vector3(q.p.x, 0.06 + (0.0 if q.wait > 0 else absf(sin(t * 7 + i)) * 0.07), q.p.y); n.rotation.y = q.a + PI / 2
 	for i in riders.size(): var q: Dictionary = riders[i][1]; var n: Node3D = riders[i][0]; n.visible = i < w.deco[3] and not q.out; n.position = Vector3(q.p.x, 0.06, q.p.y); n.rotation.y = q.a
-	for i in boats.size(): boats[i].position = Vector3(fmod(t * (0.9 + i * 0.15) + i * 14, 56) - 28, Harbor.SEA + sin(t * 1.2 + i) * 0.12, CityMap.PARK_END + 10 + i * 3.4); boats[i].rotation.z = sin(t + i) * 0.05
+	for i in boats.size(): boats[i].position = Vector3(fmod(t * (0.9 + i * 0.15) + i * 24, 96) - 48, Harbor.SEA + sin(t * 1.2 + i) * 0.12, CityMap.PARK_END + 10 + i * 3.4); boats[i].rotation.z = sin(t + i) * 0.05
 	for i in 3: var s: Array = info.spots[0][i * 2]; var ry: float = s[3] if s.size() > 3 else 0.0; sitters[i].visible = w.deco[0] > i * 2; sitters[i].position = Vector3(s[0] + sin(ry) * 0.12 + 0.35 * cos(ry), 0.34, s[1] + cos(ry) * 0.12); sitters[i].rotation.y = ry
 	if harbor: harbor.step(t)
 	if snow: snow.position = Vector3(eye.x, 24, eye.z + 4)

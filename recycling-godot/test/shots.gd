@@ -15,7 +15,7 @@ func _ready() -> void:
 		elif q[4] == "haul": # Name, Zustand, Zeit im Zustand, Zoom: wartet, bis ein LKW gerade das tut
 			var hit = null
 			for i in 9000:
-				m.city.haul.step(0.05, m.w); m.city.traffic.step(0.05); for o in m.city.haul.trucks: if o.state == q[1] and absf(o.t - float(q[2])) < 0.03: hit = o
+				m.city.haul.step(0.05, m.w); m.city.passes.step(0.05, m.w); m.city.traffic.step(0.05); for o in m.city.haul.trucks: if o.state == q[1] and absf(o.t - float(q[2])) < 0.03: hit = o
 				if hit: break
 			if not hit: print(q[0], " nicht gefunden"); continue
 			m.eye = Vector3(hit.c.p.x, float(q[3]), hit.c.p.y + 1); m._pose(1000); m.city.step(0.001, m.w, m.eye); m._write_tags(); m.set_process(false); await get_tree().process_frame; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [OS.get_environment("RC_OUT"), q[0]], 0.9); m.set_process(true); continue

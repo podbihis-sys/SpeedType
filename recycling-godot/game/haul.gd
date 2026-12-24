@@ -1,7 +1,8 @@
 class_name Haul
 extends Node3D
-# Fuhrpark: Die LKW holen Müll an den Häusern ab, kippen ihn vor der ersten Halle aus, laden dort die fertige Ware
-# und bringen sie zur nächsten Halle, die sie braucht. Auf dem Hof belädt und entlädt ein Gabelstapler.
+# Fuhrpark mit festen Aufgaben: einer ist die Müllabfuhr, einer fährt von der ersten zur zweiten Halle (Sortieren -> Pressen),
+# einer von dort ins Lager und einer vom Lager zum Kunden, der bezahlt. Gekaufte LKW versorgen die übrigen Hallen.
+const ROLES := ["trash", "sort", "press", "rack"] # Müllabfuhr und die Halle, an der geladen wird
 const DOCK := Vector2(2.6, 4.6)  # Ladeplatz auf dem Grundstück, der LKW steht mit dem Heck zur Halle
 const LANE := 7.05               # Fahrspur vor dem Grundstück
 const STOP := 7.7                # Haltepunkt auf dieser Spur, von hier wird rückwärts eingeparkt
@@ -14,31 +15,47 @@ const LIFTUP := 2.0              # eine Mülltonne leeren
 const NEXT := {sort = ["press"], press = ["rack", "melt", "shred"], rack = ["depot", "ship"], depot = ["ship"], shred = ["melt", "power"], melt = ["bench", "bike", "robot"], bench = ["ship"], bike = ["ship"], robot = ["ship"], power = ["robot"]}
 const GOODS := {sort = "w_crate_0", press = "bale_1", rack = "w_crate_1", depot = "w_crate_2", shred = "x_tins", melt = "x_beams", bench = "yard_bench", bike = "yard_bike", robot = "x_android", power = "x_battery_new"}
 class Truck:
-	var c: Traffic.Car; var bed: Node3D; var waste: Node3D; var state := "new"; var t := 0.0; var to := ""; var home := {}; var load := ""; var units := []; var job := []; var legs := 0; var edge: Traffic.Edge
+	var c: Traffic.Car; var bed: Node3D; var waste: Node3D; var state := "new"; var t := 0.0; var to := ""; var home := {}; var sign: Node3D; var load := ""; var units := []; var job := []; var role := "free"; var edge: Traffic.Edge
+signal sold(pos: Vector3) # der Kunde hat bezahlt
 var city: City
 var trucks: Array[Truck] = []
 var lifts := {}
 var busy := {}
 var heaps := []
 var tubs := []
-var done := {trash = 0, dump = 0, unit = 0, out = 0} # fürs Prüfen
+var done := {trash = 0, dump = 0, unit = 0, out = 0, sold = 0} # fürs Prüfen
 func setup(c: City) -> void: city = c
 func edge_of(id: String) -> Traffic.Edge:
 	var p := CityMap.lot(Rules.at(id))
 	for e in city.traffic.edges: if e.d.x < -0.5 and absf(e.p.y - p.z - CityMap.FRONT) < 0.1 and absf(e.p.x - e.L / 2 - p.x) < 0.1: return e
 	return null
-func grow(n: int) -> void:
-	while trucks.size() < n:
-		var c := city.traffic.add(3.2, 4.2); if not c: return
-		var q := Truck.new(); q.c = c; c.node = Node3D.new(); city.add_child(c.node); city.blob(c.node, Vector2(3.7, 1.75), 0.035, 0.5, 0.6)
-		var b := Node3D.new(); c.node.add_child(b); b.scale = Vector3.ONE * K; city.put("w_truck_%d" % (trucks.size() % 5), b); q.bed = Node3D.new(); b.add_child(q.bed); q.bed.position = Vector3(-1.5, 0.55, 0); city.put("w_bed", q.bed, null, Vector3(1.12, 0, 0)); q.waste = city.put("w_waste", q.bed, null, Vector3(1.12, 0.1, 0)); q.waste.visible = false; trucks.append(q)
+func grow(w: Dictionary) -> void: # jede Aufgabe bekommt ihren LKW, sobald die Hallen dafür stehen
+	var want := ["trash"]; if w.halls[ROLES[2]] > 0: want.append(ROLES[1])
+	if w.halls[ROLES[3]] > 0: want.append_array(ROLES.slice(2) if w.halls[ROLES[2]] > 0 else [ROLES[3]])
+	for i in w.trucks: want.append("free")
+	for r in ROLES + ["free"]:
+		while trucks.filter(func(q): return q.role == r).size() < want.count(r): if not _add(r): return
+func _add(role: String) -> bool:
+	var c := city.traffic.add(3.2, 4.9, -8.0 if role != "free" else INF); if not c: return false
+	var q := Truck.new(); q.c = c; q.role = role; c.node = Node3D.new(); city.add_child(c.node); city.blob(c.node, Vector2(3.7, 1.75), 0.035, 0.5, 0.6)
+	if role != "free": c.near = -8.0 # wartet in der Nähe der ersten Hallen
+	var b := Node3D.new(); c.node.add_child(b); b.scale = Vector3.ONE * K; city.put("w_truck_%d" % ([2, 0, 1, 3][ROLES.find(role)] if role != "free" else 4), b); q.bed = Node3D.new(); b.add_child(q.bed); q.bed.position = Vector3(-1.5, 0.55, 0); city.put("w_bed", q.bed, null, Vector3(1.12, 0, 0)); q.waste = city.put("w_waste", q.bed, null, Vector3(1.12, 0.1, 0)); q.waste.visible = false; trucks.append(q)
+	if role != "free": var l := city._label(c.node, Vector3(0, 2.15, 0), 64, Color.WHITE, 0.0072); l.text = _task(ROLES.find(role)); l.outline_size = 20; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	return true
+func _task(i: int) -> String: # was auf dem Schild steht
+	var n: Array = Rules.WORLDS[city.world].halls; return ["Müllabfuhr", "Fährt zu: %s" % n[1], "Fährt zu: %s" % n[2], "Fährt zum Kunden"][i]
 func goods(id: String) -> String:
 	if not city.world: return GOODS.get(id, "w_crate_0")
 	var q: Array = Plants.ALL[city.world][Rules.at(id)]; return "w_crate_%d" % (Rules.at(id) % 3) if q[3] == "road" or Plant.LOTS.has(q[5]) else Plant.model_name(q[5], 0)
-func _next(id: String, w: Dictionary) -> String:
-	var l: Array = NEXT.get(id, []) if not city.world else []; var i := Rules.at(id)
+func _next(q: Truck, id: String, w: Dictionary) -> String: # wohin mit der Ware dieser Halle?
+	if q.role == "sort": return ROLES[2]
+	if q.role == "press": return ROLES[3]
+	if q.role == "rack": return "kunde"
+	if q.role == "trash" or id == ROLES[1]: return ""
+	if randf() < 0.4: return "kunde" # auch Zusatz-LKW verdienen beim Kunden
+	var l: Array = NEXT.get(id, []).duplicate() if not city.world else []; var i := Rules.at(id)
 	if city.world or i >= 12: for k in range(i + 1, mini(i + 4, Rules.IDS.size())): l.append(Rules.IDS[k])
-	l = l.filter(func(o): return w.halls[o] > 0 and not busy.has(o)); return l.pick_random() if l else ""
+	l = l.filter(func(o): return w.halls[o] > 0 and not o in ROLES); return l.pick_random() if l else "kunde"
 func _far(q: Truck, e: Traffic.Edge) -> int: return city.traffic._routes(e).get(q.c.next, 99)
 func _unit(n: String) -> Node3D: # eine Palette mit Ware
 	var g := Node3D.new(); add_child(g); if n.begins_with("w_crate"): city.put(n, g); return g
@@ -46,23 +63,25 @@ func _unit(n: String) -> Node3D: # eine Palette mit Ware
 func _go(q: Truck, e: Traffic.Edge, stop: float) -> bool:
 	if not e or q.c.curve or q.c.e == e or q.c.next == e: return false
 	city.traffic.visit(q.c, e, stop); q.edge = e; q.state = "drive"; return true
+func _place_free(h: Dictionary) -> bool: return (h.q < 0 or not city.harbor) and not busy.has("home%d_%d" % [h.k, h.q]) and (not city.blaze or city.blaze.k != h.k or city.blaze.q != h.q)
+func _visit(q: Truck, rows: Array) -> void: # nächstes freies Haus am Straßenrand
+	if q.home: return
+	var l := []; for k in rows: for s in [-1, 1]: if _place_free({k = k, q = s}): l.append({k = k, q = s})
+	l.sort_custom(func(a, b): return _far(q, city._before(a)) < _far(q, city._before(b))); if l: q.home = l[0]; busy["home%d_%d" % [q.home.k, q.home.q]] = q
 func _send(q: Truck, w: Dictionary) -> void: # nächstes Ziel suchen
-	if q.load:
-		if q.load == "waste" and not q.to: var e := edge_of(Rules.IDS[0]); var mine := _far(q, e); if trucks.any(func(o): return o != q and o.load == "waste" and not o.to and _far(o, e) < mine): q.state = "roam"; return # der nähere fährt zuerst
-		if not q.to or busy.get(q.to) != q:
-			var l := [Rules.IDS[0]] if q.load == "waste" else [q.to]; q.to = ""
-			for o in l: if o and w.halls[o] > 0 and not busy.has(o): q.to = o; busy[o] = q
-		if q.to and _go(q, edge_of(q.to), STOP): return
-	else:
-		if not q.home and not q.to and trucks.filter(func(o): return o.load == "waste" or o.home).size() >= 2: # genug Müllwagen unterwegs: fertige Ware abholen
-			var near := 99
-			for id in Rules.IDS: if w.halls[id] > 0 and not busy.has(id) and _next(id, w): var far := _far(q, edge_of(id)) + randi() % 3; if far < near: near = far; q.to = id
-			if q.to: busy[q.to] = q
-		if q.to and _go(q, edge_of(q.to), STOP): return
-		if not q.home and not q.to:
-			var h: Array = city.info.homes.filter(func(o): return (o.q < 0 or not city.harbor) and not busy.has("home%d_%d" % [o.k, o.q]) and city.blaze != o); h.sort_custom(func(a, b): return _far(q, city._before(a)) < _far(q, city._before(b))); if h: q.home = h[0]; busy["home%d_%d" % [q.home.k, q.home.q]] = q
-		if q.home and _go(q, city._before(q.home), -1.0): return
 	q.state = "roam"
+	if q.load == "" and not q.to: # leer: Müll oder Ware holen
+		if q.role == "trash": _visit(q, [0, 1, 2])
+		elif q.role != "free": q.to = q.role
+		else:
+			var near := 99
+			for id in Rules.IDS: if w.halls[id] > 0 and not id in ROLES and not trucks.any(func(o): return o != q and o.to == id): var far := _far(q, edge_of(id)) + randi() % 6; if far < near: near = far; q.to = id
+			if not q.to: _visit(q, [0, 1, 2])
+	elif q.load == "waste": q.to = ROLES[1]
+	elif q.to == "kunde":
+		_visit(q, [1, 2, 0, 3, 4]); if q.home and not q.sign: var p := _tub(0, q.home); q.sign = Node3D.new(); add_child(q.sign); q.sign.position = p + Vector3(q.home.q * 0.2, 0, -1.15); city.put("person_%d" % (q.home.k + 3), q.sign, null, Vector3.ZERO, 0.95, 0.0 if q.home.q > 0 else PI); var l := city._label(q.sign, Vector3(0, 2.3, 0), 80, Color("#ffd02e"), 0.0085); l.text = "Kunde"; l.outline_size = 22; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	if q.home: _go(q, city._before(q.home), -1.0)
+	elif q.to and w.halls.get(q.to, 0) > 0: _go(q, edge_of(q.to), STOP)
 func _free(q: Truck) -> void: for k in busy.keys(): if busy[k] == q: busy.erase(k)
 # Weg vom Fahrstreifen rückwärts auf den Hof: u = 0 Straße, 1 Ladeplatz. Vorwärts hinaus ist derselbe Weg
 func _path(q: Truck, u: float) -> void:
@@ -78,24 +97,40 @@ func step(dt: float, w: Dictionary) -> void:
 func _truck(q: Truck, dt: float, w: Dictionary) -> void:
 	q.t += dt; var c := q.c
 	match q.state:
-		"new": # die ersten LKW stehen schon beim Laden, die übrigen sind unterwegs
-			q.state = "roam"
-			for id in Rules.IDS: if w.halls[id] > 0 and not busy.has(id) and trucks.find(q) < 3 and lifts.has(id) and (_next(id, w) or id == Rules.IDS[0]):
-				c.e.cars.erase(c); c.off = true; c.e = edge_of(id); q.to = id; busy[id] = q; _path(q, 1); _reload(q, w); break
+		"new": # wer neu ist, steht schon an seiner Halle, wenn dort Platz ist
+			q.state = "roam"; var id: String = ROLES[1] if q.role == "trash" else q.role
+			if q.role == "free": for o in Rules.IDS: if Rules.at(o) > 2 and w.halls[o] > 0 and not busy.has(o): id = o; break
+			if w.halls.get(id, 0) > 0 and not busy.has(id) and lifts.has(id) and city.traffic.taken.get(c.e.b) != c:
+				c.e.cars.erase(c); c.off = true; c.e = edge_of(id); q.to = id; busy[id] = q; _path(q, 1); q.t = 0.0
+				if q.role == "trash": q.load = "waste"; q.waste.visible = true; q.state = "tip"
+				else: _reload(q, w)
 		"roam": if q.t > 0.5: q.t = 0.0; _send(q, w)
 		"drive":
+			if not q.home and busy.get(q.to) != q and (c.e == q.edge or c.next == q.edge or c.way.get(c.next, 99) <= 2): # kurz vorher den Ladeplatz sichern, sonst eine Runde drehen
+				if busy.has(q.to): city.traffic.leave(c); q.state = "roam"; q.t = -3.0; return
+				busy[q.to] = q
 			if c.e != q.edge or c.curve or c.v > 0.05 or absf(c.s - (c.stop if c.stop >= 0 else c.e.L / 2)) > 0.12: return
 			q.t = 0.0
-			if q.home: q.state = "trash"; for i in 2: tubs.append(city.put("w_tub", self, null, _tub(i, q.home))); q.job.append(tubs[-1])
-			if q.home: var m := city.put("worker", self, null, _tub(1, q.home) + Vector3(q.home.q * 0.2, 0, 1.1), 0.95, 0.0 if q.home.q > 0 else PI); q.job.append(m)
-			else: city.traffic.park(c); q.state = "back"
+			if not q.home: city.traffic.park(c); q.state = "back"; return
+			if q.load: q.state = "kunde"; return
+			q.state = "trash"; for i in 2: tubs.append(city.put("w_tub", self, null, _tub(i, q.home))); q.job.append(tubs[-1])
+			q.job.append(city.put("worker", self, null, _tub(1, q.home) + Vector3(q.home.q * 0.2, 0, 1.1), 0.95, 0.0 if q.home.q > 0 else PI))
+		"kunde": # Ware an den Straßenrand stellen, der Kunde bezahlt
+			for i in q.units.size():
+				var o: Node3D = q.units[i]; var u := smoothstep(0.0, 1.0, clampf(q.t / 1.6 - i * 0.9, 0, 1)); if u <= 0: continue
+				if o.get_parent() == q.bed: o.set_meta("from", o.global_position); o.reparent(self, false); o.scale = Vector3.ONE; o.rotation = Vector3.ZERO
+				o.position = (o.get_meta("from") as Vector3).lerp(_tub(i, q.home) + Vector3(0, 0.02, 0), u) + Vector3(0, sin(u * PI) * 0.9, 0)
+			if q.sign: q.sign.position.y = 0.05 + absf(sin(q.t * 7)) * 0.16
+			if q.t < 3.4: return
+			for o in q.units: heaps.append([o, 5.0, 9.0, 1.0])
+			heaps.append([q.sign, 5.0, 9.0, 1.0]); sold.emit(_tub(1, q.home) + Vector3(0, 1.8, 0)); done.sold += 1; q.sign = null; q.units = []; q.load = ""; q.to = ""; q.home = {}; _free(q); city.traffic.leave(c); q.state = "roam"; q.t = 0.0
 		"trash": # Müllabfuhr: Tonne hoch, auskippen, wieder hinstellen
 			for i in 2:
 				var u := clampf(q.t / LIFTUP - i, 0, 1); var o: MeshInstance3D = q.job[i]; if u > 0.55: o.mesh = City.model("w_bin")
 				var a := _tub(i, q.home); var b := Vector3(c.p.x + q.home.q * 0.35, 1.75, a.z); var k := smoothstep(0.05, 0.4, u) * (1 - smoothstep(0.65, 0.98, u)); o.position = a.lerp(b, k) + Vector3(0, sin(k * PI) * 0.5, 0); o.rotation.z = smoothstep(0.4, 0.5, u) * (1 - smoothstep(0.6, 0.7, u)) * 2.0 * q.home.q
 			q.job[2].position.y = 0.05 + absf(sin(q.t * 8)) * 0.1; var full := clampf((q.t / LIFTUP - 0.45) / 1.1, 0, 1); q.waste.visible = full > 0; q.waste.scale = Vector3(1, maxf(0.05, full), 1)
 			if q.t > LIFTUP * 2 + 0.2: for o in q.job: o.queue_free(); tubs.erase(o)
-			if q.t > LIFTUP * 2 + 0.2: q.job = []; q.home = {}; _free(q); q.load = "waste"; q.legs = 0; city.traffic.leave(c); done.trash += 1; q.state = "roam"; q.t = 1.0
+			if q.t > LIFTUP * 2 + 0.2: q.job = []; q.home = {}; _free(q); q.load = "waste"; city.traffic.leave(c); done.trash += 1; q.state = "roam"; q.t = 1.0
 		"back":
 			var u := minf(1, q.t / PARK); _path(q, smoothstep(0.0, 1.0, u)); if u >= 1: c.e.shut = false; q.t = 0.0; q.state = "tip" if q.load == "waste" else "unload" if q.load else "empty"
 		"tip":
@@ -114,11 +149,9 @@ func _truck(q: Truck, dt: float, w: Dictionary) -> void:
 		"out":
 			var u := minf(1, q.t / PARK); _path(q, 1 - smoothstep(0.0, 1.0, u)); if u < 1: return
 			city.traffic.enter(c, STOP); done.out += 1; var here := q.to; q.to = q.job.pop_back() if q.job else ""; busy.erase(here); q.state = "roam"; q.t = 1.0
-func _reload(q: Truck, w: Dictionary) -> void: # Gibt es eine Halle, die diese Ware braucht?
-	q.t = 0.0; var n := _next(q.to, w); q.legs += 1
-	if q.legs > 2 and not trucks.any(func(o): return o != q and (o.load == "waste" or o.home)): n = "" # einer muss immer Müll holen
-	if not n: q.state = "wait"; return
-	busy[n] = q; q.job = [n]; q.load = goods(q.to); for i in 2: q.units.append(_unit(q.load))
+func _reload(q: Truck, w: Dictionary) -> void: # an der eigenen Ladehalle (oder frei) gleich neue Ware mitnehmen
+	q.t = 0.0; var n := _next(q, q.to, w) if q.role in ["free", q.to] else ""; if not n: q.state = "wait"; return
+	q.job = [n]; q.load = goods(q.to); for i in 2: q.units.append(_unit(q.load))
 	q.state = "load"
 # Eine Palette vom Stellplatz (f = 0) auf die Ladefläche (f = 1); Abladen läuft rückwärts
 func _lift(q: Truck, k: int, f: float) -> void:

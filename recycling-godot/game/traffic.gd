@@ -5,12 +5,12 @@ const IN := 1.6
 const LANE := 0.75
 const GAP := 0.7
 class Edge:
-	var p: Vector2; var d: Vector2; var L: float; var a: int; var b: int; var n: Vector2; var cars := []; var shut := false # gesperrt, solange ein LKW rangiert
+	var p: Vector2; var d: Vector2; var L: float; var a: int; var b: int; var n: Vector2; var cars := []; var gate := -1.0; var shut := false # gate: so weit dürfen die anderen vor, shut: gesperrt, solange ein LKW rangiert
 	func at(s: float) -> Vector2: return p + d * s + n
 class Car:
 	var len: float; var speed: float; var v := 0.0; var e: Edge; var s := 0.0; var next: Edge; var curve := []; var size := 1.0; var u := 0.0; var p := Vector2.ZERO; var a := 0.0
 	var goal: Edge; var hold := false; var siren := false; var way := {}; var node: Node3D
-	var stop := -1.0; var off := false # Haltepunkt (-1 = Mitte), steht auf einem Hof
+	var wait := 0.0; var near := INF; var stop := -1.0; var off := false # Haltepunkt (-1 = Mitte), steht auf einem Hof
 	func rear() -> float: return s - len / 2 - (3.0 if stop >= 0 and e == goal else 0.0) # wer gleich rückwärts fährt, bekommt Platz
 var edges: Array[Edge] = []
 var out := {}
@@ -18,6 +18,7 @@ var cars: Array[Car] = []
 var taken := {}
 var first := {}
 var clock := 0.0
+var seen := Callable() # neue Fahrzeuge kommen dort dazu, wo man gerade nicht hinschaut
 func _link(a: Vector2i, b: Vector2i, lines: Array) -> void:
 	for q in [[a, b], [b, a]]:
 		var e := Edge.new(); var B := Vector2(CityMap.COLS[q[1].x], lines[q[1].y]); e.p = Vector2(CityMap.COLS[q[0].x], lines[q[0].y]); e.L = e.p.distance_to(B); e.d = (B - e.p) / e.L; e.a = q[0].x * 100 + q[0].y; e.b = q[1].x * 100 + q[1].y; e.n = Vector2(-e.d.y, e.d.x) * LANE
@@ -41,6 +42,7 @@ func _routes(goal: Edge) -> Dictionary:
 func _choose(e: Edge, c: Car) -> Edge:
 	var o: Array = out[e.b].filter(func(f): return f.b != e.a)
 	if c.goal and e != c.goal: return o.reduce(func(a, f): return f if c.way.get(f, 99) < c.way.get(a, 99) else a)
+	if c.near < INF: var l := o.filter(func(f): return absf(f.at(f.L / 2).y - c.near) < 30); if l: return l.pick_random() # bleibt in der Nähe seiner Halle
 	return o.pick_random()
 func send(c: Car, goal: Edge, hold := false) -> void:
 	c.goal = goal; c.hold = hold; c.siren = goal != null
@@ -52,9 +54,11 @@ func park(c: Car) -> void: c.e.cars.erase(c); c.e.shut = true; c.off = true; c.v
 func clear(c: Car, s: float) -> bool: return not c.e.cars.any(func(o): return o.rear() < s + c.len / 2 + GAP) and not taken.values().any(func(q): return q.next == c.e and q != c)
 func enter(c: Car, s: float) -> void: c.e.cars.append(c); c.e.shut = false; c.off = false; c.s = s; c.v = 0.0; c.next = _choose(c.e, c)
 func remove(c: Car) -> void: cars.erase(c); c.e.cars.erase(c); if taken.get(c.e.b) == c: taken.erase(c.e.b)
-func add(length: float, speed: float) -> Car:
+func add(length: float, speed: float, near := INF) -> Car: # near: möglichst in der Nähe dieser Reihe
 	for k in 60:
 		var e: Edge = edges.pick_random(); var s := R + length / 2 + 0.2
+		if k < 50 and seen.is_valid() and seen.call(e.at(s)): continue
+		if k < 40 and near < INF and absf(e.at(e.L / 2).y - near) > 25: continue
 		if e.shut or e.cars.any(func(o): return o.rear() < s + length / 2 + GAP) or taken.values().any(func(q): return q.next == e): continue
 		var c := Car.new(); c.len = length; c.speed = speed; c.e = e; c.s = s; c.next = _choose(e, c); e.cars.append(c); cars.append(c); return c
 	return null
@@ -65,18 +69,24 @@ func _turn(c: Car) -> void:
 func step(dt: float) -> void:
 	clock += dt; first.clear()
 	for c in cars: if c.siren and not c.curve and not (c.hold and c.e == c.goal): first[c.e.b] = c.e
-	for c in cars:
+	var line: Array[Car] = cars.duplicate(); line.sort_custom(func(a, b): return a.wait > b.wait) # wer am längsten steht, darf zuerst
+	for c in line:
 		if c.off: continue
+		c.wait = c.wait + dt if c.v < 0.05 else 0.0
 		if c.curve:
 			c.v = minf(c.speed * (1.5 if c.siren else 0.7), c.v + dt * 4); c.u += c.v * dt / c.size
 			if c.u >= 1: taken.erase(c.e.b); c.e = c.next; c.s = R + c.len / 2; c.e.cars.append(c); c.curve = []; c.next = _choose(c.e, c)
 		else:
 			var e := c.e; var stop := e.L - R - c.len / 2; var room := stop - c.s
 			if c.hold and e == c.goal: room = maxf(0, minf(room, (c.stop if c.stop >= 0 else e.L / 2) - c.s))
+			if e.gate >= 0 and c.s + c.len / 2 <= e.gate + 0.02: room = minf(room, maxf(0, e.gate - c.len / 2 - c.s))
 			for o in e.cars: if o != c and o.s > c.s: room = minf(room, o.rear() - c.s - c.len / 2 - GAP)
 			var h: Car = taken.get(e.b)
 			if h and h != c and h.e == e: room = minf(room, h.s + (h.u * h.size * 0.8 if h.curve else 0.0) - h.len / 2 - c.s - c.len / 2 - GAP)
 			var need := R + c.len + GAP
+			if c.wait > (16 if c.goal else 8) and not c.siren and taken.get(e.b) != c and (c.next.shut or c.next.cars.any(func(o): return o.rear() <= need)): # vorn ist alles voll: eine freie Straße nehmen
+				var free: Array = out[e.b].filter(func(f): return f.b != e.a and f != c.next and not f.shut and f.cars.all(func(o): return o.rear() > need) and (not c.goal or (c.next != c.goal and c.way.get(f, 99) <= c.way.get(c.next, 99) + 3)))
+				if free: c.next = free.pick_random()
 			var go := c.s > stop - 2.5 and not taken.has(e.b) and (c.siren or not has_light(e.b) or light(e) == "g") and room >= stop - c.s - 1e-4 and not c.next.shut and c.next.cars.all(func(o): return o.rear() > need)
 			if go or taken.get(e.b) == c: taken[e.b] = c; room = minf(room, stop - c.s) + 3
 			c.v = maxf(0, minf(minf(c.speed * (2 if c.siren else 1), c.v + dt * 3), sqrt(maxf(0, room) * 5)))

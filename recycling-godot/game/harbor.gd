@@ -41,7 +41,7 @@ func setup(city: City) -> void:
 	var put := func(n: String, p: Node3D, pos := Vector3.ZERO, k := 1.0, ry := 0.0) -> MeshInstance3D: return city.put("p_" + n, p, null, pos, k, ry)
 	put.call("quay", self)
 	for q in LINES:
-		var L := {z = q[0], off = q[1], ships = [], lorries = [], cranes = [], road = road(q[0])}; put.call("shed", self, Vector3(OUT, 0.05, L.z + HALL), 1.0, PI / 2)
+		var L := {z = q[0], off = q[1], ships = [], lorries = [], cranes = [], road = road(q[0])}; put.call("shed", self, Vector3(22.62, 0.05, L.z + HALL), 1.0, PI / 2)
 		for berth in 2: for k in 2:
 			var s := Node3D.new(); add_child(s); s.rotation.y = PI / 2; put.call("feeder" if berth else "bulk", s); var wake: Node3D = put.call("wake", s, Vector3(0, 0.06, 0)); var cargo := []
 			if berth: for i in LOADS: cargo.append(put.call("box_%d" % ((i + 3) % 4), s, Vector3(SLOTS[i].x, 1.9, SLOTS[i].y)))
@@ -80,6 +80,7 @@ func step(t: float) -> void:
 		for i in 5:
 			var l: Dictionary = L.lorries[i]; var s := posmod(n + i, 5); var from: float = stops[s - 1] if s else stops[4]; var to: float = stops[s] if s else length; var d := lerpf(from, to, smoothstep(0.0, 0.6, f)); var p: Vector3 = L.road.sample_baked(d); var h: Vector3 = L.road.sample_baked(fmod(d + 0.5, length)) - L.road.sample_baked(fposmod(d - 0.5, length))
 			l.n.position = p; l.n.rotation.y = atan2(-h.z, h.x); show_one(l.cargo, [0 if f > 0.72 else -1, 0 if f < 0.8 else 1 + (n + 1) % 4, 1 + n % 4 if f < 0.67 else -1, -1, -1][s])
+			for k in 5: l.cargo[k].scale = Vector3.ONE * (1.0 if s != 1 else maxf(0.02, 1 - smoothstep(0.64, 0.8, f)) if k == 0 else maxf(0.02, smoothstep(0.8, 0.95, f)))
 	for i in gulls.size(): var a := t * (0.35 + i * 0.05) + i * 1.3; var r := 5.0 + i * 1.7; gulls[i].position = Vector3(27 + cos(a) * r, 7.5 + sin(t * 0.7 + i) * 0.8, -14 - i * 17 + sin(a) * r * 1.6); gulls[i].rotation = Vector3(sin(t * 5 + i) * 0.12, atan2(-cos(a) * 1.6, -sin(a)), 0)
 	for i in buoys.size(): buoys[i].position.y = SEA + sin(t * 1.3 + i) * 0.07; buoys[i].rotation.z = sin(t + i * 2) * 0.09
 func _crane(g: Dictionary, over: float, y: float, near: float, away: float, dz: float) -> void:
