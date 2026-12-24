@@ -18,6 +18,8 @@ PGURL=postgresql://... node test/admin.cjs              # Auswertung prüfen. Le
 godot --headless --path . --export-debug Android build/recycling-chaos.apk   # Android-Testdatei
 godot --headless --path . -s res://test/town.gd        # Verkehr und Wege: keine Berührungen
 godot --headless --path . -s res://test/harbor.gd      # Hafen: Schiffe und LKW berühren sich nie
+node tools/show.mjs                                       # Start-Show neu berechnen (Takt, Liedzeilen, Figuren) -> intro/show.json
+godot --path . res://tools/sprites.tscn, dann python3 tools/sheet.py ORDNER   # Figuren der Show neu freistellen
 godot --path . --rendering-method gl_compatibility --resolution 390x844 -s res://test/play.gd   # spielt alle Abläufe durch
 RC_OUT=/tmp RC_SHOTS="a,0,0,1," godot --path . res://test/shots.tscn   # Bilder: Name,x,z,Zoom,Fenster
 web/build.sh                                           # Browser-Fassung nach web/dist

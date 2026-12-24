@@ -1,12 +1,11 @@
 class_name Sfx
 extends Node
-# Töne: Aufnahmen (CC0) plus ein selbst erzeugter Marimba-Klang, dazu leise Hintergrundmusik
+# Töne: Aufnahmen (CC0) plus ein selbst erzeugter Marimba-Klang, dazu das Lied im Hintergrund
 const PENTA := [0, 2, 4, 7, 9]
-var on := true
+var on := true: set = _switch
+var tune: AudioStreamPlayer
 var pool: Array[AudioStreamPlayer] = []
 var wood: AudioStreamWAV
-var beat := 0.0
-var note := 0
 func _ready() -> void:
 	for i in 14: var p := AudioStreamPlayer.new(); add_child(p); pool.append(p)
 	wood = AudioStreamWAV.new(); wood.format = AudioStreamWAV.FORMAT_16_BITS; wood.mix_rate = 22050; var d := PackedByteArray(); d.resize(22050)
@@ -30,8 +29,10 @@ func fx(n: String) -> void:
 		"turbo": for i in 4: hit([72, 76, 79, 84][i], 0.2, i * 0.06)
 		"air": file("air", 0.5)
 		"siren": for i in 6: hit([69, 74][i % 2], 0.4, i * 0.3)
-func _process(dt: float) -> void:
-	beat += dt; if beat < 0.42 or not on: return
-	beat = 0.0; note += 1; var bar := (note / 8) % 4; var root: int = [48, 45, 41, 43][bar]
-	if note % 4 == 0: hit(root + 12, 0.09)
-	if [1, 0, 1, 1, 0, 1, 0, 1][note % 8] and randf() < 0.8: hit(root + 24 + PENTA[(note * 3 + bar) % 5], 0.045)
+# Hintergrundlied: in der App spielt es Godot, im Browser die Seite selbst
+func music() -> void:
+	if OS.has_feature("web"): return
+	tune = AudioStreamPlayer.new(); var s: AudioStreamOggVorbis = load("res://sounds/music.ogg"); s.loop = true; tune.stream = s; tune.volume_db = linear_to_db(0.3); add_child(tune); tune.play(); tune.stream_paused = not on
+func _switch(v: bool) -> void:
+	on = v; if tune: tune.stream_paused = not v
+	if OS.has_feature("web"): var js = JavaScriptBridge.get_interface("rcMusic"); if js: js.on(v)

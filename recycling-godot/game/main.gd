@@ -41,6 +41,8 @@ var wait := 40.0
 var tour := -1
 var naming := false
 var web_name = JavaScriptBridge.get_interface("rcName") if OS.has_feature("web") else null
+var web_show = JavaScriptBridge.get_interface("rcShow") if OS.has_feature("web") else null # Start-Show der Seite
+var shown_frames := 0
 var side_key := ""
 var ad_left := -1.0
 var ad_done := Callable()
@@ -475,6 +477,9 @@ func _finale() -> void:
 	ask("%s geschafft!" % Rules.WORLDS[w.world].name, "Pokal für dich, %s! Du verdienst jetzt in allen Welten +50 %%. %s" % [w.name, "Reise weiter oder baue hier endlos aus." if rest else "Alle fünf Welten sind geschafft! Der Ausbau geht endlos weiter."], "Zu den Welten", func(): open("world"), "Hier weiterbauen")
 
 func _process(dt: float) -> void:
+	if web_show: # hinter der Start-Show nur ein paar Bilder zum Vorbereiten zeichnen, dann warten
+		if web_show.on: shown_frames += 1; RenderingServer.render_loop_enabled = shown_frames < 8; if shown_frames > 3: return
+		else: RenderingServer.render_loop_enabled = true; web_show = null
 	dt = minf(dt, 0.1); var shown := 0
 	if now() - w.since > 5000: # App war im Hintergrund: die Zeit trotzdem gutschreiben
 		var gone := Rules.offline(w, now()); w.coins += gone; w.earned += gone; w.since = now()

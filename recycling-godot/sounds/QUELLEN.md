@@ -5,4 +5,4 @@ Alle Aufnahmen stehen unter CC0 (frei, auch kommerziell) und stammen von OpenGam
 - 100 CC0 SFX: https://opengameart.org/content/100-cc0-sfx
 - 100 CC0 SFX #2: https://opengameart.org/content/100-cc0-sfx-2
 
-Die Musik wird in `audio.js` live erzeugt.
+Intro (`intro.ogg`, `web/intro.mp3`) und Hintergrundlied (`music.ogg`, `web/music.mp3`) sind nicht CC0: Sie wurden mit Suno erstellt. Vor dem Verkauf prüfen, ob der benutzte Tarif die kommerzielle Nutzung erlaubt.
