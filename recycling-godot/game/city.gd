@@ -244,7 +244,9 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 	for b in plots:
 		if not b.g.visible: continue
 		if b.pop < 1: b.pop = minf(1, b.pop + dt * 1.5); var q: float = sin(b.pop * 15) * (1 - b.pop) * 0.3; b.g.scale = Vector3(1 - q * 0.3, maxf(0.01, minf(1, b.pop * 3.2) * (1 + q)), 1 - q * 0.3)
-		if absf(b.p.z - eye.z) > 45: continue
+		if absf(b.p.z - eye.z) > 45:
+			if b.plant: b.plant.fx.emitting = false
+			continue
 		var auto: bool = w.auto[b.id]; var run: bool = auto or w.prog[b.id] > 0; if run:
 			for k in b.extras.size():
 				var o: Node3D = b.extras[k][1]

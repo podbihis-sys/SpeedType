@@ -31,10 +31,10 @@ const WORLDS := [
 	{name = "Mondbasis", cost = 1e11, perk = "Verdient 6 statt 2 Stunden ohne dich", halls = ["Satellitenfang", "Trümmerpresse", "Mondsteinmühle", "Roverwäsche", "Kristallschliff", "Satellitenwerk", "Sauerstoffwerk", "Solarwerk", "Raumanzugwerk", "Chipfabrik", "Androidenwerk", "Roverwerk", "Raketenabbruch", "Treibstoffwerk", "Akkuwerk", "Mondgarten", "Goldschmelze", "Teleskopwerk", "Raketenwerft", "Raumstationswerft"]},
 ]
 const OWN := ["coins", "earned", "land", "halls", "auto", "mach", "prog", "deco", "trucks", "night", "quest", "questFor", "questN", "since"]
-# Art, Anzahl, Text. Die Sonderschicht gibt es in dieser Fassung noch nicht, deshalb fehlt sie hier.
-const SIDE := [["hall", 15, "Baue 15 Hallen-Stufen"], ["deco", 2, "Verschönere den Park 2-mal"], ["invest", 1, "Nimm das Angebot eines Investors an"], ["earn", 0, "Verdiene Münzen"], ["ad", 2, "Schau 2 Werbevideos"], ["help", 1, "Hilf jemandem in der Stadt"], ["hall", 40, "Baue 40 Hallen-Stufen"], ["travel", 1, "Besuche eine andere Welt"], ["tap", 20, "Starte Hallen 20-mal von Hand"], ["deco", 4, "Verschönere den Park 4-mal"], ["quest", 2, "Erfülle 2 Ziele"]]
+# Art, Anzahl, Text
+const SIDE := [["hall", 15, "Baue 15 Hallen-Stufen"], ["deco", 2, "Verschönere den Park 2-mal"], ["invest", 1, "Nimm das Angebot eines Investors an"], ["shift", 1, "Gewinne eine Sonderschicht"], ["earn", 0, "Verdiene Münzen"], ["ad", 2, "Schau 2 Werbevideos"], ["help", 1, "Hilf jemandem in der Stadt"], ["hall", 40, "Baue 40 Hallen-Stufen"], ["travel", 1, "Besuche eine andere Welt"], ["tap", 20, "Starte Hallen 20-mal von Hand"], ["deco", 4, "Verschönere den Park 4-mal"], ["quest", 2, "Erfülle 2 Ziele"]]
 # Ziele: [wohin, Art, Bezug, Anzahl, Text]
-const QUESTS := [["sort", "earned", "", 1, "Tippe auf deine erste Halle"], ["sort", "hall", "sort", 5, ""], ["sort", "auto", "sort", 1, "Kaufe den ersten Automaten"], ["press", "hall", "press", 1, ""], ["sort", "hall", "sort", 10, ""], ["press", "auto", "press", 1, "Automat für die zweite Halle"], ["deco0", "deco", "0", 5, "Verbessere die Parkbank auf Stufe 5"], ["rack", "hall", "rack", 1, ""], ["press", "hall", "press", 25, ""], ["depot", "hall", "depot", 1, ""], ["team", "trucks", "", 1, "Kaufe einen zweiten LKW"], ["deco1", "deco", "1", 5, "Verbessere die Laterne auf Stufe 5"], ["land", "land", "", 1, "Kaufe das zweite Grundstück"], ["shred", "hall", "shred", 1, ""], ["shred", "hall", "shred", 10, ""], ["wash", "hall", "wash", 1, ""], ["world", "open", "", 1, "Entdecke die Hafenbucht"]]
+const QUESTS := [["sort", "earned", "", 1, "Tippe auf deine erste Halle"], ["sort", "hall", "sort", 5, ""], ["sort", "auto", "sort", 1, "Kaufe den ersten Automaten"], ["press", "hall", "press", 1, ""], ["sort", "hall", "sort", 10, ""], ["press", "auto", "press", 1, "Automat für die zweite Halle"], ["deco0", "deco", "0", 5, "Verbessere die Parkbank auf Stufe 5"], ["rack", "hall", "rack", 1, ""], ["shift", "shifts", "", 1, "Gewinne eine Sonderschicht"], ["press", "hall", "press", 25, ""], ["depot", "hall", "depot", 1, ""], ["team", "trucks", "", 1, "Kaufe einen zweiten LKW"], ["deco1", "deco", "1", 5, "Verbessere die Laterne auf Stufe 5"], ["land", "land", "", 1, "Kaufe das zweite Grundstück"], ["shred", "hall", "shred", 1, ""], ["shred", "hall", "shred", 10, ""], ["wash", "hall", "wash", 1, ""], ["world", "open", "", 1, "Entdecke die Hafenbucht"]]
 
 static func at(id: String) -> int: return IDS.find(id)
 static func land_of(id: String) -> int: return at(id) / PER_LAND
@@ -198,15 +198,20 @@ static func own(d: Dictionary, now: float) -> Dictionary:
 static func _sub(d: Dictionary, k: String) -> Dictionary: return d[k] if d.get(k) is Dictionary else {}
 static func tidy(d, now: float) -> Dictionary:
 	if not d is Dictionary or d.get("v") != 3: d = {}
+	if d and not d.has("shifts") and d.has("quest"): # Stand ohne Sonderschicht: Ziele eins weiter, neue Nebenaufgaben
+		d = d.duplicate(true); d.side = {}; for q in [d] + (d.worlds if d.get("worlds") is Array else []): if q is Dictionary and num(q.get("quest"), 0, 1e6) >= 8: q.quest = q.quest + 1; q.questFor = num(q.get("questFor"), -1, 1e6) + 1
 	var open := int(num(d.get("open"), 0, WORLDS.size() - 1)); var world := int(num(d.get("world"), 0, open)); var w := own(d, now); var ws = d.get("worlds"); var md = d.get("medals"); var sd := _sub(d, "side"); var list := []
 	if sd.get("list") is Array:
 		for q in sd.list: if q is Dictionary and list.size() < 3 and num(q.get("k"), -1, 99) >= 0 and q.k < SIDE.size(): list.append({k = int(q.k), need = num(q.get("need"), 1, 1e300, 1), from = num(q.get("from"), 0, 1e300), got = q.get("got") == true, skip = q.get("skip") == true})
 	w.merge({v = 3, world = world, open = open, worlds = [], medals = [], count = {}, side = {list = list, pos = int(num(sd.get("pos"), 0, SIDE.size() - 1)), next = num(sd.get("next"), 0, now + SIDE_WAIT), chest = sd.get("chest") == true}, party = d.get("party") == true, starter = d.get("starter") == true, noads = d.get("noads") == true,
-		boost = num(d.get("boost"), 0, now + BOOST_MAX * HOUR), jobs = int(num(d.get("jobs"), 0, 1e9)), free = num(d.get("free"), 0, now), tour = d.get("tour") == true, mute = d.get("mute") == true, name = clean_name(d.get("name"))})
+		boost = num(d.get("boost"), 0, now + BOOST_MAX * HOUR), shifts = int(num(d.get("shifts"), 0, 1e9)), robot = int(num(d.get("robot"), 0, 5)), autoOn = d.get("autoOn") != false, stars = [], up = {}, managers = {}, jobs = int(num(d.get("jobs"), 0, 1e9)), free = num(d.get("free"), 0, now), tour = d.get("tour") == true, mute = d.get("mute") == true, name = clean_name(d.get("name"))})
+	for i in 20: w.stars.append(int(num(d.stars[i], 0, 3)) if d.get("stars") is Array and i < d.stars.size() else 0)
+	for m in ["plastic", "metal", "paper", "glass"]: w.up[m] = int(num(_sub(d, "up").get(m), 0, 3))
+	for m in ["press", "safety"]: w.managers[m] = _sub(d, "managers").get(m) == true
 	for i in WORLDS.size():
 		w.worlds.append(own(ws[i], now) if ws is Array and i < ws.size() and ws[i] is Dictionary and i != world and i <= open else null)
 		w.medals.append(md is Array and i < md.size() and md[i] == true)
-	for k in ["hall", "deco", "ad", "help", "invest", "earn", "travel", "tap", "quest", "mach"]: w.count[k] = num(_sub(d, "count").get(k), 0, 1e300)
+	for k in ["hall", "deco", "ad", "help", "invest", "earn", "travel", "tap", "quest", "mach", "shift"]: w.count[k] = num(_sub(d, "count").get(k), 0, 1e300)
 	if not w.medals[world] and finished(w): w.medals[world] = true; w.party = true
 	return w
 

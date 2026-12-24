@@ -8,12 +8,13 @@ const PLACES := [Vector2(-2.6, 5.4), Vector2(0, 12.9), Vector2(2.6, 5.4), Vector
 const FOLK := ["Oma Erna", "Herr Yilmaz", "Lina", "Bürgermeister Kurt", "Amara", "Postbote Ben"]
 const BINS := ["Gelbe Tonne", "Papiertonne", "Glascontainer", "Restmüll"]
 const QUIZ := [["Joghurtbecher", 0], ["Alte Zeitung", 1], ["Leeres Marmeladenglas", 2], ["Kassenbon", 3], ["Konservendose", 0], ["Zerbrochenes Trinkglas", 3], ["Eierkarton aus Pappe", 1], ["Leere Shampooflasche", 0], ["Backpapier", 3], ["Weinflasche ohne Pfand", 2], ["Milchkarton", 0], ["Kaputte Tasse", 3], ["Versandkarton", 1]]
-const TOUR := [["Hallo %s! Ich bin Mia und zeige dir kurz, was es hier alles gibt.", "", ""], ["Das ist deine erste Halle. Tippe sie an, dann läuft das Band und du verdienst Münzen.", "sort", ""], ["Mit Münzen baust du Hallen aus. Ab bestimmten Stufen sehen sie anders aus und verdienen doppelt.", "press", ""], ["Mit einem Automaten läuft eine Halle ganz von allein. Danach kannst du ihr drei Maschinen kaufen, jede verdoppelt den Verdienst.", "", "team"], ["Hier ist dein Park. Jedes Teil, das du verbesserst, erhöht den Verdienst.", "deco4", ""], ["Drei Nebenaufgaben warten hier. Schaffst du alle, öffnest du die Truhe.", "", "side"], ["Später reist du in andere Welten: Hafen, Autoschrott, Weihnachtsdorf und Mond.", "", "world"], ["Hier steht immer dein nächstes Ziel. Wenn es grün ist, hol dir die Belohnung. Viel Spaß!", "", "quest"]]
+const TOUR := [["Hallo %s! Ich bin Mia und zeige dir kurz, was es hier alles gibt.", "", ""], ["Das ist deine erste Halle. Tippe sie an, dann läuft das Band und du verdienst Münzen.", "sort", ""], ["Mit Münzen baust du Hallen aus. Ab bestimmten Stufen sehen sie anders aus und verdienen doppelt.", "press", ""], ["Mit einem Automaten läuft eine Halle ganz von allein. Danach kannst du ihr drei Maschinen kaufen, jede verdoppelt den Verdienst.", "", "team"], ["Hier ist dein Park. Jedes Teil, das du verbesserst, erhöht den Verdienst.", "deco4", ""], ["Drei Nebenaufgaben warten hier. Schaffst du alle, öffnest du die Truhe.", "", "side"], ["In der Schicht sortierst du selbst und verdienst viele Münzen auf einmal.", "", "shift"], ["Später reist du in andere Welten: Hafen, Autoschrott, Weihnachtsdorf und Mond.", "", "world"], ["Hier steht immer dein nächstes Ziel. Wenn es grün ist, hol dir die Belohnung. Viel Spaß!", "", "quest"]]
 var w: Dictionary
 var city: City
 var cam := Camera3D.new()
 var sfx := Sfx.new()
 var stats := Stats.new()
+var shift := Shift.new(self)
 var offer := [] # offenes Angebot: [ad oder buy, Bezeichnung, Preis]
 var ui := Control.new()
 var tag_layer := Control.new()
@@ -51,14 +52,14 @@ func _ready() -> void:
 	add_child(cam); cam.fov = 46; cam.near = 2; cam.far = 320; cam.make_current(); add_child(stats); stats.setup("" if test else "user://stats.json"); stats.event("start", "", w); add_child(sfx); sfx.on = not w.mute
 	var layer := CanvasLayer.new(); add_child(layer)
 	for c in [tag_layer, notes, ui]: c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; layer.add_child(c)
-	_build_ui(); _load_city(); home()
+	add_child(shift); _build_ui(); _load_city(); home()
 	_pose(1000)
 	if not w.name: _ask_name()
 	elif not w.tour: _tour(0)
 func store() -> void:
 	if test: return
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(w, "", true, true))
-func _notification(what: int) -> void: if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store(); stats.store()
+func _notification(what: int) -> void: if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store(); stats.store(); shift.pause()
 func _load_city() -> void:
 	if city: city.queue_free()
 	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w)
@@ -75,6 +76,7 @@ func focus(id: String, zoom := 0.62) -> void: var p := city.spot(id); eye = Vect
 func screen(p: Vector3) -> Vector2: return cam.unproject_position(p)
 func ground(s: Vector2) -> Vector3: var o := cam.project_ray_origin(s); var d := cam.project_ray_normal(s); return o - d * o.y / d.y
 func _unhandled_input(e: InputEvent) -> void:
+	if shift.on: shift.input(e); return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			fingers[e.index] = e.position
@@ -88,7 +90,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if fingers.size() >= 2: pinch = fingers.values()[0].distance_to(fingers.values()[1])
 		elif moved > 9: var a := ground(e.position - e.relative); var b := ground(e.position); eye.x += clampf(a.x - b.x, -9, 9); eye.z += clampf(a.z - b.z, -9, 9); _clamp()
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not blocked(): eye.y *= 0.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1; _clamp()
-func blocked() -> bool: return naming or traveling or N.box.visible or sheet != "" or tour >= 0
+func blocked() -> bool: return shift.on or naming or traveling or N.box.visible or sheet != "" or tour >= 0
 func tap_at(s: Vector2) -> void:
 	if visit.get("run", false):
 		if visit.kind == "chase" and city.thief and screen(city.spot("thief") + Vector3(0, 0.6, 0)).distance_to(s) < 60: _hit(); return
@@ -121,7 +123,7 @@ func _look(q: Dictionary, kind: String, can: bool, n: String, t: String) -> void
 	q.p.add_theme_stylebox_override("panel", Kit.style(back, 13, 0, Vector2(6, 5), Kit.SUN if picked == q.b.get_meta("id") else Color.WHITE, 4)); q.n.add_theme_stylebox_override("panel", Kit.style(Kit.GREEN if can else Color("#2f86ea") if kind in ["hall", "park", "tap"] else Kit.INK if kind == "npc" else Color("#a8997a"), 8, 0, Vector2(7, 2))); q.tl.add_theme_color_override("font_color", Color.WHITE if light else Kit.INK)
 func _place_tags() -> void:
 	var size := view(); var used: Array[Rect2] = [Rect2(screen(Vector3(-3.2, 4.3, 10)), Vector2.ZERO).expand(screen(Vector3(3.2, 2.75, 10)))]; var up: float = N.head.get_global_rect().end.y + 6; var down: float = (N.plot if N.plot.visible else N.talk if N.talk.visible else N.dock).get_global_rect().position.y - 4
-	for k in ["side", "map"]: if N[k].is_visible_in_tree(): used.append(N[k].get_global_rect().grow(4))
+	for k in ["side", "shift", "map"]: if N[k].is_visible_in_tree(): used.append(N[k].get_global_rect().grow(4))
 	var list := tags.values(); list.sort_custom(func(a, b): return a.rank < b.rank)
 	for q in list:
 		var ok := false; var id: String = q.b.get_meta("id")
@@ -154,7 +156,7 @@ func _build_ui() -> void:
 	N.job = Kit.panel(Kit.INK, 16, Vector2(12, 7), 5, Color.WHITE); N.job.visible = false; head.add_child(N.job); var jv := Kit.col(4); N.job.add_child(jv); N.jt = Kit.label("", 15, Color.WHITE); jv.add_child(N.jt); N.jb = Kit.bar(Kit.SUN, 7); jv.add_child(N.jb)
 	var gap := Control.new(); gap.size_flags_vertical = Control.SIZE_EXPAND_FILL; gap.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(gap)
 	# Knöpfe über der Leiste
-	N.tools = Kit.row(8); N.tools.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(N.tools); N.tools.add_child(_tool("side", "side", "Aufgaben", func(): act("Aufgaben"); open("side"))); var g2 := Control.new(); g2.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g2.mouse_filter = Control.MOUSE_FILTER_IGNORE; N.tools.add_child(g2); N.tools.add_child(_tool("map", "map", "Karte", func(): act("Karte"); pick(""); home(-14 if eye.y < 1.5 else 0, 1.75 if eye.y < 1.5 else 1.0)))
+	N.tools = Kit.row(8); N.tools.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(N.tools); N.tools.add_child(_tool("side", "side", "Aufgaben", func(): act("Aufgaben"); open("side"))); N.tools.add_child(_tool("shift", "shift", "Schicht", func(): act("Sonderschicht"); shift.start())); var g2 := Control.new(); g2.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g2.mouse_filter = Control.MOUSE_FILTER_IGNORE; N.tools.add_child(g2); N.tools.add_child(_tool("map", "map", "Karte", func(): act("Karte"); pick(""); home(-14 if eye.y < 1.5 else 0, 1.75 if eye.y < 1.5 else 1.0)))
 	var sp := Control.new(); sp.custom_minimum_size.y = 8; sp.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(sp)
 	# Bautafel
 	N.plot = Kit.panel(Kit.PAPER, 22, Vector2(16, 12), 8); all.add_child(N.plot); var v := Kit.col(8); N.plot.add_child(v); var ph := Kit.row(8); v.add_child(ph); N.pn = Kit.label("", 22, Kit.INK, Kit.title); ph.add_child(N.pn); N.pl = Kit.label("", 15, Kit.BROWN); N.pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ph.add_child(N.pl); ph.add_child(_close(func(): pick("")))
@@ -230,7 +232,7 @@ func _panel() -> void:
 		N.pn.text = Rules.DECO[d][0]; price = Rules.price(w, "deco", str(d)); act = "Verbessern" if n else "Aufstellen"; var p := roundi(Rules.deco_step(w) * 100); N.pi.text = "Alles verdient +%d %%.%s" % [n * p, " Neues Aussehen ab Stufe %d." % to if to else ""] if n else "Jede Stufe: +%d %% auf den ganzen Verdienst." % p
 	else: N.pn.text = "Neues Land"; price = Rules.price(w, "land"); act = "Kaufen"; N.pi.text = "Platz für vier weitere Hallen."
 	N.pl.text = "Stufe %d" % n if n else ""; N.pb.visible = n > 0 and to > 0; if to: N.pb.value = float(n - from) / (to - from)
-	N.build.text = "%s\n%s" % [act, Rules.fmt(price)] if price else "Voll ausgebaut"; N.build.disabled = not price or w.coins < price; N.many.visible = i >= 0 and n > 0; N.many.text = "Max" if amount == 0 else "×%d" % amount; N.auto.visible = auto > 0; N.auto.text = "%s\n%s" % ["Automat" if _next() == "auto" else Rules.MACH[w.mach[picked]][0], Rules.fmt(auto)]; N.auto.disabled = w.coins < auto
+	N.build.text = "%s\n%s" % [act, Rules.fmt(price)] if price else "Voll ausgebaut"; N.build.disabled = not price or w.coins < price; N.many.visible = i >= 0 and n > 0; N.many.text = "Max" if amount == 0 else "×%d" % amount; N.auto.visible = auto > 0; N.auto.disabled = w.coins < auto; if auto > 0: N.auto.text = "%s\n%s" % ["Automat" if _next() == "auto" else Rules.MACH[w.mach[picked]][0], Rules.fmt(auto)]
 	var lack: float = price - w.coins; N.more.visible = price > 0 and lack > 0 and lack > Rules.rate(w, false) * 60 and w.tour; N.more.text = "Dir fehlen %s. Münzen holen" % Rules.fmt(lack)
 func _got(id: String, looks: bool) -> void:
 	act("Ausbauen" if Rules.at(id) >= 0 else "Park verbessern" if id.begins_with("deco") else "Land kaufen"); store(); sfx.fx("land" if looks else "tap"); if looks: Input.vibrate_handheld(40)
@@ -258,10 +260,12 @@ func _top() -> void:
 	var tm := now(); var on := Rules.boosted(w, tm); var q := Rules.quest(w); var have := mini(q[3], Rules.have(w, q)); var done: bool = have >= q[3]; var r := Rules.rate(w) * (2 if on else 1)
 	N.cash.text = Rules.fmt(w.coins); N.rate.text = "%s pro Sekunde" % (Rules.fmt(r) if r >= 10 or r == 0 else ("%.1f" % r).replace(".", ",")); Kit.paint(N.quest, Color("#58d06f") if done else Kit.PAPER, Kit.INK); N.qt.text = "Hol dir %s Münzen!" % Rules.fmt(Rules.due(w)) if done else Rules.quest_text(w, q); N.qn.text = "%d/%d" % [have, q[3]] if q[3] > 1 and not done else ""; N.qb.value = float(have) / q[3]
 	N.b2.text = left(w.boost - tm).replace(" Std. ", " h ").replace(" Min.", " min") if on else "Werbung"; Kit.paint(N.boost, Color("#c98500") if on else Kit.VIOLET); N.boost.disabled = not Rules.can_boost(w, tm)
-	N.side_dot.visible = Rules.chest_ready(w) or Rules.sides(w, tm).any(func(s): return not s.got and Rules.side_have(w, s) >= s.need); var p := Rules.price(w, "world", str(w.open + 1)) if w.open < 4 else 0.0; N.world_dot.visible = p > 0 and p <= w.coins; N.team_dot.visible = Rules.IDS.any(func(id): var a := Rules.price(w, "auto", id); return a > 0 and a <= w.coins)
+	N.shift_dot.visible = w.shifts == 0 and w.quest >= 7; N.side_dot.visible = Rules.chest_ready(w) or Rules.sides(w, tm).any(func(s): return not s.got and Rules.side_have(w, s) >= s.need); var p := Rules.price(w, "world", str(w.open + 1)) if w.open < 4 else 0.0; N.world_dot.visible = p > 0 and p <= w.coins; N.team_dot.visible = Rules.IDS.any(func(id): var a := Rules.price(w, "auto", id); return a > 0 and a <= w.coins)
 func _claim() -> void:
 	act("Ziel"); var r := Rules.claim(w); if r: store(); sfx.fx("cash"); city.burst(here(3), GOLD, 50, 8); note("+" + Rules.fmt(r), here(), true); _top(); return
-	sfx.fx("tap"); var go: String = Rules.quest(w)[0]; if go in ["team", "world"]: open(go); return
+	sfx.fx("tap"); var go: String = Rules.quest(w)[0]
+	if go == "shift": shift.start(); return
+	if go in ["team", "world"]: open(go); return
 	var id := "land%d" % (w.land + 1) if go == "land" else go; focus(id); pick(id)
 
 # ---- Menüs ----
@@ -273,6 +277,9 @@ func _fact(t: String, info: String, n) -> void:
 	var l := Kit.label(str(n), 19, Kit.INK, Kit.title); h.add_child(l)
 func _head(t: String) -> void: N.list.add_child(Kit.label(t, 19, Kit.INK, Kit.title))
 func _hint(t: String) -> void: var p := Kit.panel(Color("#dff1ff"), 14, Vector2(12, 9), 0); p.add_child(Kit.wrap(t, 14)); p.mouse_filter = Control.MOUSE_FILTER_PASS; N.list.add_child(p)
+func _gear(cost: float, fn: Callable) -> void:
+	if w.coins < cost: return
+	w.coins -= cost; fn.call(); act("Schicht ausbauen"); store(); sfx.fx("land"); open("team"); _top()
 func _spend(type: String, id := "") -> void: if Rules.buy(w, type, id): act({auto = "Automat kaufen", mach = "Maschine kaufen", truck = "LKW kaufen", night = "Nachtschicht kaufen"}[type]); store(); sfx.fx("land"); city.refresh(w); open(sheet); _top()
 func _pack(p: Array) -> float: return maxf(p[3], Rules.rate(w) * p[2] * 3600)
 func open(name_: String) -> void:
@@ -300,6 +307,9 @@ func open(name_: String) -> void:
 			_head("Maschinen: Halle verdient doppelt"); for id in Rules.IDS: if w.auto[id] and w.mach[id] < 3: _row("#19b3c9", "%s für %s" % [Rules.MACH[w.mach[id]][0], Rules.hall_name(w, id)], "%d von 3 Maschinen" % w.mach[id], Rules.price(w, "mach", id), _spend.bind("mach", id))
 			if full: _hint("%d Hallen haben schon alle drei Maschinen." % full if full > 1 else "Eine Halle hat schon alle drei Maschinen.")
 			var tp := Rules.price(w, "truck"); _head("Betrieb"); _row("#ff8f1c", "%d von 5 LKW" % (w.trucks + 1), "Jeder weitere: +%d %% Verdienst" % (50 if w.world == 1 else 25), tp if tp else null, _spend.bind("truck"), "Voll"); _row("#1c4fa8", "Nachtschicht", "24 statt 6 Stunden Verdienst ohne dich" if w.world == 4 else "8 statt 2 Stunden Verdienst ohne dich", null if w.night else Rules.NIGHT, _spend.bind("night"), "Läuft")
+			_head("Sonderschicht"); _row("#23b567", "Sortier-Automat" + (", Stufe %d" % w.robot if w.robot else ""), "Sortiert den Müll in der Schicht selbst", Sort.ROBOT_PRICE[w.robot] if w.robot < 5 else null, func(): _gear(Sort.ROBOT_PRICE[w.robot], func(): w.robot += 1; w.autoOn = true), "Voll")
+			for q in Sort.HELP: _row("#ff4f86", q[1], q[2], null if w.managers[q[0]] else q[3], func(): _gear(q[3], func(): w.managers[q[0]] = true), "Dabei")
+			for i in 4: var k: String = Sort.MATS[i]; var u: int = w.up[k]; _row(Shift.COLORS[i], "Tonne " + Sort.NAMES[i], "+%d Plätze" % u if u > 1 else "+1 Platz" if u else "Jede Stufe: ein Platz mehr", Sort.PRICES[u] if u < 3 else null, func(): _gear(Sort.PRICES[u], func(): w.up[k] += 1), "Voll")
 			_head("Hilfe"); _row("#ff4f86", "Dein Name", w.name, "Ändern", func(): open(""); _ask_name()); _row("#1f9fd8", "Einführung", "Zeigt dir noch einmal alles", "Starten", func(): open(""); _tour(0))
 			if Stats.online(): _row("#6fae3f", "Nutzungsdaten", "Werden ohne Namen gesendet" if stats.d.ok == 1 else "Werden nicht gesendet", "Ausschalten" if stats.d.ok == 1 else "Einschalten", func(): stats.allow(stats.d.ok != 1); open("team"))
 			_row("#5b6b7b", "Auswertung", "Nur in der Testversion: was auf diesem Gerät genutzt wird", "Öffnen", func(): open("stats"))
@@ -323,8 +333,10 @@ func _side_key() -> String: return str(w.side.list.map(func(q): return [q.k, q.g
 func _side(i: int) -> void:
 	var q: Dictionary = w.side.list[i]; var n := Rules.side_claim(w, i); var film: bool = Rules.SIDE[q.k][0] == "ad"
 	if n: store(); sfx.fx("cash"); _top(); open("side"); ask("Geschafft!", "Du bekommst %s Münzen. Mit einem Werbevideo bekommst du das Fünffache." % Rules.fmt(n), "Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", "Mal 5 Aufgabe", func(): give(n * 4); open("side")), "Reicht mir"); return
-	ad("ein Schritt für deine Nebenaufgabe" if film else "Aufgabe geschafft: " + Rules.side_text(q), "Nebenaufgabe", func(): if not film: q.skip = true
-	; store(); _top(); open("side"))
+	ad("ein Schritt für deine Nebenaufgabe" if film else "Aufgabe geschafft: " + Rules.side_text(q), "Nebenaufgabe", _side_done.bind(q, film))
+func _side_done(q: Dictionary, film: bool) -> void:
+	if not film: q.skip = true
+	store(); _top(); open("side")
 
 # ---- Rückfrage und Werbeplatz ----
 func ask(t: String, text: String, yes: String, done: Callable, no := "Abbrechen") -> void: N.bn.text = t; N.bt.text = text; N.yes.text = yes; N.yes.disabled = false; N.no.text = no; N.no.visible = no != ""; N.name.visible = naming; N.box.visible = true; ad_done = done; ad_left = -1.0; offer = []
@@ -432,14 +444,20 @@ func _finale() -> void:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1); var shown := 0
-	for q in Rules.tick(w, dt, now()): var p := city.spot(q[0]) + Vector3(1.8, 1.6, 0.8); if shown < 2 and eye.y < 1.25 and cam.is_position_in_frustum(p) and city.t - city.coin_at.get(q[0], -9.0) > 2.2 and not N.sheet.visible: var s := screen(p); if s.y > 190 and s.y < view().y - 160: city.coin_at[q[0]] = city.t; shown += 1; note("+" + Rules.fmt(q[1]), p)
-	_watch(dt); city.step(dt, w, eye); _pose(dt); _step_visit(dt); _place_tags()
+	if now() - w.since > 5000: # App war im Hintergrund: die Zeit trotzdem gutschreiben
+		var gone := Rules.offline(w, now()); w.coins += gone; w.earned += gone; w.since = now()
+	if w.tour and stats.ask_needed() and not blocked(): _consent()
+	for q in Rules.tick(w, dt, now()): var p := city.spot(q[0]) + Vector3(1.8, 1.6, 0.8); if not shift.on and shown < 2 and eye.y < 1.25 and cam.is_position_in_frustum(p) and city.t - city.coin_at.get(q[0], -9.0) > 2.2 and not N.sheet.visible: var s := screen(p); if s.y > 190 and s.y < view().y - 160: city.coin_at[q[0]] = city.t; shown += 1; note("+" + Rules.fmt(q[1]), p)
+	_watch(dt); city.step(dt, w, eye)
+	if shift.on: shift.step(dt)
+	else: _pose(dt); _step_visit(dt); _place_tags()
 	if ad_left > 0: ad_left -= dt; N.yes.text = "Noch %d Sekunden" % ceili(ad_left) if ad_left > 0 else "Belohnung holen"; N.yes.disabled = ad_left > 0
 	var target: Control = N.get(TOUR[tour][2]) if tour >= 0 and TOUR[tour][2] else null; N.ring.visible = target != null; if target: var r := target.get_global_rect().grow(5 + sin(city.t * 5) * 2); N.ring.position = r.position; N.ring.size = r.size
 	slow += dt; saved += dt; if saved > 8: saved = 0; store()
 	if slow < 0.25: return
 	if naming: N.yes.disabled = Rules.clean_name(N.name.text) == "" # Handy-Tastaturen melden Änderungen nicht
-	slow = 0; _top(); _panel(); _write_tags(); if sheet == "side" and not N.box.visible and side_key != _side_key(): open("side")
+	slow = 0; _top(); _panel(); if not shift.on: _write_tags()
+	if sheet == "side" and not N.box.visible and side_key != _side_key(): open("side")
 	if not blocked() and not N.talk.visible:
 		if w.party: _finale()
 		elif away: var n := away; away = 0; ask("Willkommen zurück, %s!" % w.name, "%s: %s Münzen sind ohne dich dazugekommen." % [Rules.WORLDS[w.world].name, Rules.fmt(n)], "Verdoppeln (Werbung)", func(): ad("noch einmal %s Münzen" % Rules.fmt(n), "Willkommen zurück", func(): give(n)), "Danke")

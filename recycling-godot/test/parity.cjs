@@ -1,8 +1,6 @@
 // Spielt dieselben 4000 Schritte mit den Browser-Regeln und mit den Godot-Regeln und vergleicht alle Zahlen
 const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path'), I = require('../../recycling-chaos/idle.js');
 const godot = process.env.GODOT || 'godot', dir = path.join(__dirname, '..'), out = [], T = 1.7e12; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = (l) => l[Math.floor(rnd() * l.length)];
-// Ziele und Nebenaufgaben ohne Sonderschicht, wie in der Godot-Fassung
-I.QUESTS.splice(I.QUESTS.findIndex((q) => q.go === 'shift'), 1); I.SIDE.splice(I.SIDE.findIndex((q) => q[0] === 'shift'), 1);
 // Die Godot-Fassung hat 20 statt 12 Hallen und fünf Grundstücke
 const C = (n) => JSON.parse(fs.readFileSync(path.join(dir, 'game/rules.gd'), 'utf8').match(new RegExp(`const ${n} := (\\[.*?\\])\n`))[1]);
 C('IDS').slice(12).forEach((id, i) => I.HALLS.push({ ...I.HALLS[11], id, cost: C('COST')[12 + i], pay: C('PAY')[12 + i], time: C('TIME')[12 + i] })); I.LANDS.splice(0, 9, ...C('LANDS'));

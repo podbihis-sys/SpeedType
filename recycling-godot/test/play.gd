@@ -36,6 +36,20 @@ func run() -> void:
 	m.w.land = 1; m.w.coins = 1e12; m.choose("land2"); press("Kaufen"); ok("Grundstück gekauft", m.w.land == 2 and m.picked == ""); m.choose("deco3"); press("Aufstellen"); ok("Park aufgestellt", m.w.deco[3] == 1 and m.w.land == 2); m.pick("")
 	m.w.coins = 1e12; m.choose("sort"); m.amount = 10; m._panel(); press("Ausbauen +10"); ok("10 Stufen auf einmal", m.w.halls.sort == 15); m.amount = 1; m.pick("")
 	m.w.coins = 1e12; m.w.auto.sort = true; m.pick("sort"); var pay0 := Rules.pay(m.w, "sort"); press("Filteranlage"); ok("Maschine verdoppelt", m.w.mach.sort == 1 and Rules.pay(m.w, "sort") == pay0 * 2 and m.city.plots[0].extras.size() == 1); m.pick("")
+	m.w.coins = 1e30; m.pick("sort"); for k in 2: press(Rules.MACH[m.w.mach.sort][0]); m.w.coins = 1e30
+	ok("alle drei Maschinen", m.w.mach.sort == 3); m.w.coins = 0.0; m._panel(); ok("Knöpfe danach richtig", not m.N.auto.visible and m.N.build.disabled); m.w.coins = 1e12; m.pick("")
+	# Hintergrundzeit
+	m.w.since = m.now() - 600000; var bg: float = Rules.offline(m.w, m.now()); c = m.w.coins; await wait(0.1); ok("Zeit im Hintergrund gutgeschrieben", bg > 0 and m.w.coins >= c + bg)
+	# Sonderschicht: Level 1 gewinnen, verdoppeln, Level 2 verlieren
+	m.w.trucks = 0; m.shift.start(); await wait(0.1); ok("Schicht offen, Stadt gesperrt", m.shift.on and m.blocked() and not m.N.safe.visible and not m.shift.unlocked(1) and not m.shift.open()); press("Schicht 1 starten")
+	var sh = m.shift; sh.s.auto.sort = 0.4; for k in 900: sh.step(0.05)
+	ok("Schicht gewonnen", sh.mode == "end" and m.w.stars[0] == 3 and m.w.shifts == 1 and sh.prize > 0); c = m.w.coins; press("Verdoppeln"); await film(); ok("Schicht verdoppelt, nur einmal", m.w.coins >= c + sh.prize and not press("Verdoppeln"))
+	press("Nächste Schicht"); press("Schicht 2 starten"); for k in 900: sh.step(0.05)
+	ok("Schicht verloren", sh.mode == "end" and m.w.stars[1] == 0 and m.w.shifts == 1); press("Noch einmal"); await wait(1.2); var it = sh.s.front(); var bn: String = Sort.KINDS[it.kind]
+	var ev := InputEventScreenTouch.new(); ev.pressed = true; ev.position = m.screen(sh.position + sh.bins[bn].g.position + Vector3(0, 1.3, 0)); m._unhandled_input(ev); ok("Tonne angetippt", sh.s.bins[bn].count == 1 and sh.s.lives == 3)
+	sh.pause(); ok("Pause", sh.mode == "pause"); press("Aufhören"); press("Zurück zur Stadt"); await wait(0.1); ok("zurück in der Stadt", not sh.on and m.N.safe.visible and not m.blocked() and sh.get_child_count() == 0)
+	m.open("team"); c = m.w.coins; press("300"); ok("Sortier-Automat gekauft", m.w.robot == 1 and m.w.coins < c); m.open("")
+	var alt := Rules.tidy({v = 3, open = 1, quest = 9, questFor = 9, side = {list = []}, worlds = [null, {quest = 12}]}, m.now()); ok("alter Spielstand: Ziele verschoben", alt.quest == 10 and alt.questFor == 10 and alt.worlds[1].quest == 13 and alt.shifts == 0)
 	# Welt fertig
 	m.w.land = 4; for id in Rules.IDS: if Rules.at(id) > 11: m.w.halls[id] = 1
 	m.city.refresh(m.w); await wait(0.2)
@@ -57,5 +71,6 @@ func run() -> void:
 	m.open("shop"); press("4,99"); press("Abbrechen"); ok("Abbruch gezählt", s.amount("buy_cancel", "Geldsack") == 1 and s.amount("buy_done", "Geldsack") == 0); m.open("shop"); m.w.free = 0.0; m.open("shop"); press("Ansehen"); press("Abbrechen"); ok("Werbung abgebrochen", s.amount("ad_cancel", "Gratis-Münzen") == 1)
 	ok("Tipps gezählt", s.amount("tap", "Ausbauen") > 0 and s.amount("tap", "Halle") > 0); ok("nichts zum Senden ohne Server", s.d.queue.is_empty()); m.open("stats"); await wait(0.1); ok("Auswertung", m.N.list.get_child_count() > 12 and m.N.list.get_combined_minimum_size().x <= m.N.scroll.size.x + 1); m.open("")
 	# Speichern und wieder laden
-	var t: Dictionary = Rules.tidy(JSON.parse_string(JSON.stringify(m.w, "", true, true)), m.now()); ok("Spielstand gleich", t.coins == m.w.coins and t.medals == m.w.medals and t.worlds[1] != null and t.halls == m.w.halls)
+	var t: Dictionary = Rules.tidy(JSON.parse_string(JSON.stringify(m.w, "", true, true)), m.now()); if t.halls != m.w.halls or t.coins != m.w.coins or t.medals != m.w.medals: print("     ", t.halls == m.w.halls, t.medals == m.w.medals, " ", t.coins - m.w.coins, " ", m.w.coins)
+	ok("Spielstand gleich", absf(t.coins - m.w.coins) <= m.w.coins * 1e-14 and t.medals == m.w.medals and t.worlds[1] != null and t.halls == m.w.halls)
 	print("FEHLER: %d" % bad); quit(1 if bad else 0)

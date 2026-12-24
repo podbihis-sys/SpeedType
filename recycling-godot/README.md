@@ -4,6 +4,8 @@ Godot-4.4-Fassung des Spiels aus `../recycling-chaos` (Browser-Fassung mit Three
 
 - `game/rules.gd` Spielregeln, `map.gd` Karte, `traffic.gd` Verkehr, `walkers.gd` Leute im Park
 - `game/city.gd` sichtbare Welt, `main.gd` Ablauf und Bedienung, `kit.gd` Bausteine der Bedienung, `sfx.gd` Töne
+- `game/plants.gd`, `plant.gd` Hallen und Maschinen der fünf Welten, `sort.gd`, `shift.gd` Sonderschicht, `stats.gd` Zählung
+- `admin/` Datenbank und Seite für die Auswertung, `RELEASE.md` was zum Veröffentlichen fehlt
 - `shaders/` ein gemeinsames Material für alle Modelle, Kontaktschatten, Förderband
 - `models/` fertige Netze, erzeugt aus der Browser-Fassung
 
@@ -11,6 +13,9 @@ Godot-4.4-Fassung des Spiels aus `../recycling-chaos` (Browser-Fassung mit Three
 
 ```
 node test/parity.cjs                                   # Regeln gegen die Browser-Fassung prüfen (GODOT=Pfad)
+node test/sort.cjs                                     # Sonderschicht gegen die Browser-Fassung prüfen
+PGURL=postgresql://... node test/admin.cjs              # Auswertung prüfen. Leert das Schema public: nur Wegwerf-Datenbank!
+godot --headless --path . --export-debug Android build/recycling-chaos.apk   # Android-Testdatei
 godot --headless --path . -s res://test/town.gd        # Verkehr und Wege: keine Berührungen
 godot --path . --rendering-method gl_compatibility --resolution 390x844 -s res://test/play.gd   # spielt alle Abläufe durch
 RC_OUT=/tmp RC_SHOTS="a,0,0,1," godot --path . res://test/shots.tscn   # Bilder: Name,x,z,Zoom,Fenster
@@ -21,6 +26,6 @@ Modelle neu erzeugen: `node tools/export_models.cjs`, danach `godot --headless -
 
 ## Stand
 
-Drin: fünf Welten, Hallen, Automaten, Park, Verkehr mit Ampeln, Ziele, Nebenaufgaben, Truhe, Investoren und Einsätze, Einführung, Shop.
-Fehlt noch: Sonderschicht (Sortier-Level) und echte Werbung und Käufe. Beides ist im Spiel als Test gekennzeichnet beziehungsweise ausgelassen.
+Drin: fünf Welten mit je 20 Hallen und eigenen Themen, Automaten, Maschinen, Park, Verkehr mit Ampeln, Ziele, Nebenaufgaben, Truhe, Investoren und Einsätze, Einführung, Sonderschicht mit 20 Leveln, Shop, Auswertung.
+Fehlt noch: echte Werbung und echte Käufe, beides ist im Spiel als Test gekennzeichnet. Siehe `RELEASE.md`.
 Der Spielstand der Browser-Fassung wird nicht übernommen.

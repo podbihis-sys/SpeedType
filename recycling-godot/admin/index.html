@@ -26,7 +26,7 @@ async function load() {
   $('grid').replaceChildren(
     table('Am meisten getippt', 'Wie oft und auf wie vielen Geräten', ['Aktion', 'Tipps', 'Geräte'], d.taps.map((q) => [q.detail, q.n, q.players]), true),
     table('Werbung nach Stelle', 'Welche Angebote wirklich geschaut werden', ['Stelle', 'Geschaut', 'Angeboten', 'Quote'], d.ad_places.map((q) => [q.detail, q.done, q.offer, pct(q.done, q.offer)]), true),
-    table('Käufe', 'Gekauft und abgebrochen', ['Paket', 'Gekauft', 'Angeboten', 'Umsatz'], d.products.map((q) => [q.detail, q.done, q.offer, eur.format(q.euro)]), true),
+    table('Käufe', 'Gekauft und abgebrochen', ['Paket', 'Bezahlt', 'Test', 'Angeboten', 'Umsatz'], d.products.map((q) => [q.detail, q.done, q.test || 0, q.offer, eur.format(q.euro)]), true),
     table('Nach wie viel Spielzeit?', 'Spielminuten bis zu Werbung und Kauf', ['Minuten', 'Werbung', 'Käufe'], d.played.map((q, i) => [span[i], q.ads, q.buys]), true),
     el('section', {}, ...cols('Werbung nach Uhrzeit', 'Geschaute Videos je Stunde', d.hours, 'ads', h, ends), ...cols('Käufe nach Uhrzeit', 'Abgeschlossene Käufe je Stunde', d.hours, 'buys', h, ends)),
     table('Einführung', 'Wie viele Geräte jeden Schritt sehen', ['Schritt', 'Geräte'], d.tour.map((q) => [q.detail, q.players]), true));

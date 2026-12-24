@@ -7,7 +7,12 @@ func _ready() -> void:
 	OS.set_environment("RC_TEST", "1"); OS.set_environment("RC_SAVE", JSON.stringify(d)); var m = load("res://game/main.tscn").instantiate(); add_child(m); await get_tree().create_timer(0.5).timeout
 	if OS.has_environment("RC_STATS"): for q in [["ad_offer", "Investor", 9], ["ad_done", "Investor", 7], ["ad_offer", "Truhe", 4], ["ad_done", "Truhe", 4], ["buy_offer", "Geldsack", 3], ["buy_done", "Geldsack", 1], ["buy_cancel", "Geldsack", 2], ["tap", "Halle", 41], ["tap", "Ausbauen", 33], ["tap", "Karte", 6]]: for i in q[2]: m.stats.event(q[0], q[1], m.w, 4.99 if q[0].begins_with("buy") else 0.0)
 	for s in OS.get_environment("RC_SHOTS").split(";"):
-		var q := s.split(","); m.open(q[4]); m.pick(q[5] if q.size() > 5 else ""); m.eye = Vector3(float(q[1]), float(q[3]), float(q[2])); m._pose(1000); m._write_tags(); var t := Time.get_ticks_msec(); var n := Engine.get_frames_drawn()
+		var q := s.split(",")
+		var t := Time.get_ticks_msec(); var n := Engine.get_frames_drawn()
+		if q[4] == "shift": # Name, Level, Handgriffe
+			m.shift.start(); m.shift.level = int(q[1]); m.shift._menu(); if int(q[2]): m.shift.play()
+			for i in int(q[2]): m.shift.step(0.1); if i % 5 == 0: m.shift.s._robot(9)
+		else: m.open(q[4]); m.pick(q[5] if q.size() > 5 else ""); m.eye = Vector3(float(q[1]), float(q[3]), float(q[2])); m._pose(1000); m._write_tags()
 		await get_tree().create_timer(1.2).timeout; await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [OS.get_environment("RC_OUT"), q[0]], 0.9); print(q[0], " Bilder/s ", (Engine.get_frames_drawn() - n) * 1000.0 / (Time.get_ticks_msec() - t), " Aufrufe ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " Dreiecke ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	get_tree().quit()
