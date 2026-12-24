@@ -27,7 +27,7 @@ var done := {trash = 0, dump = 0, unit = 0, out = 0, sold = 0} # fürs Prüfen
 func setup(c: City) -> void: city = c
 func edge_of(id: String) -> Traffic.Edge:
 	var p := CityMap.lot(Rules.at(id))
-	for e in city.traffic.edges: if e.d.x < -0.5 and absf(e.p.y - p.z - CityMap.FRONT) < 0.1 and absf(e.p.x - e.L / 2 - p.x) < 0.1: return e
+	for e in city.traffic.edges: if e.way.is_empty() and e.d.x < -0.5 and absf(e.p.y - p.z - CityMap.FRONT) < 0.1 and absf(e.p.x - e.L / 2 - p.x) < 0.1: return e
 	return null
 func grow(w: Dictionary) -> void: # jede Aufgabe bekommt ihren LKW, sobald die Hallen dafür stehen
 	var want := ["trash"]; if w.halls[ROLES[2]] > 0: want.append(ROLES[1])
@@ -36,9 +36,9 @@ func grow(w: Dictionary) -> void: # jede Aufgabe bekommt ihren LKW, sobald die H
 	for r in ROLES + ["free"]:
 		while trucks.filter(func(q): return q.role == r).size() < want.count(r): if not _add(r): return
 func _add(role: String) -> bool:
-	var c := city.traffic.add(3.2, 4.9, -8.0 if role != "free" else INF); if not c: return false
+	var c := city.traffic.add(3.2, 4.9, 0 if role != "free" else INF); if not c: return false
 	var q := Truck.new(); q.c = c; q.role = role; c.node = Node3D.new(); city.add_child(c.node); city.blob(c.node, Vector2(3.7, 1.75), 0.035, 0.5, 0.6)
-	if role != "free": c.near = -8.0 # wartet in der Nähe der ersten Hallen
+	if role != "free": c.near = 0 # wartet in der Nähe der ersten Hallen
 	var b := Node3D.new(); c.node.add_child(b); b.scale = Vector3.ONE * K; city.put("w_truck_%d" % ([2, 0, 1, 3][ROLES.find(role)] if role != "free" else 4), b); q.bed = Node3D.new(); b.add_child(q.bed); q.bed.position = Vector3(-1.5, 0.55, 0); city.put("w_bed", q.bed, null, Vector3(1.12, 0, 0)); q.waste = city.put("w_waste", q.bed, null, Vector3(1.12, 0.1, 0)); q.waste.visible = false; trucks.append(q)
 	if role != "free": var l := city._label(c.node, Vector3(0, 2.15, 0), 64, Color.WHITE, 0.0072); l.text = _task(ROLES.find(role)); l.outline_size = 20; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	return true
@@ -57,40 +57,42 @@ func _next(q: Truck, id: String, w: Dictionary) -> String: # wohin mit der Ware 
 	if city.world or i >= 12: for k in range(i + 1, mini(i + 4, Rules.IDS.size())): l.append(Rules.IDS[k])
 	l = l.filter(func(o): return w.halls[o] > 0 and not o in ROLES); return l.pick_random() if l else "kunde"
 func _far(q: Truck, e: Traffic.Edge) -> int: return city.traffic._routes(e).get(q.c.next, 99)
-func _unit(n: String) -> Node3D: # eine Palette mit Ware
-	var g := Node3D.new(); add_child(g); if n.begins_with("w_crate"): city.put(n, g); return g
+func _yard(q: Truck) -> Node3D: return city.block[Rules.land_of(q.to)] # hier steht alles, was zum Hof dieser Halle gehört
+func _street(q: Truck) -> Node3D: return city.block[q.home.land]
+func _unit(n: String, on: Node3D) -> Node3D: # eine Palette mit Ware
+	var g := Node3D.new(); on.add_child(g); if n.begins_with("w_crate"): city.put(n, g); return g
 	city.put("w_pallet", g); var m := City.model(n); var a := m.get_aabb(); var k := minf(0.95 / a.size.x, minf(0.85 / a.size.y, 0.9 / a.size.z)); var c := a.get_center() * k; city.put(n, g, null, Vector3(-c.x, 0.12 - a.position.y * k, -c.z), k); return g
 func _go(q: Truck, e: Traffic.Edge, stop: float) -> bool:
 	if not e or q.c.curve or q.c.e == e or q.c.next == e: return false
 	city.traffic.visit(q.c, e, stop); q.edge = e; q.state = "drive"; return true
-func _place_free(h: Dictionary) -> bool: return (h.q < 0 or not city.harbor) and not busy.has("home%d_%d" % [h.k, h.q]) and (not city.blaze or city.blaze.k != h.k or city.blaze.q != h.q)
-func _visit(q: Truck, rows: Array) -> void: # nächstes freies Haus am Straßenrand
+func _place_free(h: Dictionary) -> bool: return not busy.has("home%d" % h.i) and (not city.blaze or city.blaze.i != h.i)
+func _visit(q: Truck, lands: int) -> void: # nächstes freies Haus am Straßenrand
 	if q.home: return
-	var l := []; for k in rows: for s in [-1, 1]: if _place_free({k = k, q = s}): l.append({k = k, q = s})
-	l.sort_custom(func(a, b): return _far(q, city._before(a)) < _far(q, city._before(b))); if l: q.home = l[0]; busy["home%d_%d" % [q.home.k, q.home.q]] = q
+	var l := CityMap.homes.filter(func(h): return h.land <= lands and _place_free(h)); l.shuffle(); l = l.slice(0, 5) # nicht immer dieselbe Straße
+	l.sort_custom(func(a, b): return _far(q, city._before(a)) < _far(q, city._before(b))); if l: q.home = l[0]; busy["home%d" % q.home.i] = q
 func _send(q: Truck, w: Dictionary) -> void: # nächstes Ziel suchen
 	q.state = "roam"
 	if q.load == "" and not q.to: # leer: Müll oder Ware holen
-		if q.role == "trash": _visit(q, [0, 1, 2])
+		if q.role == "trash": _visit(q, 0 if randf() < 0.75 else w.land)
 		elif q.role != "free": q.to = q.role
 		else:
 			var near := 99
 			for id in Rules.IDS: if w.halls[id] > 0 and not id in ROLES and not trucks.any(func(o): return o != q and o.to == id): var far := _far(q, edge_of(id)) + randi() % 6; if far < near: near = far; q.to = id
-			if not q.to: _visit(q, [0, 1, 2])
+			if not q.to: _visit(q, w.land)
 	elif q.load == "waste": q.to = ROLES[1]
 	elif q.to == "kunde":
-		_visit(q, [1, 2, 0, 3, 4]); if q.home and not q.sign: var p := _tub(0, q.home); q.sign = Node3D.new(); add_child(q.sign); q.sign.position = p + Vector3(q.home.q * 0.2, 0, -1.15); city.put("person_%d" % (q.home.k + 3), q.sign, null, Vector3.ZERO, 0.95, 0.0 if q.home.q > 0 else PI); var l := city._label(q.sign, Vector3(0, 2.3, 0), 80, Color("#ffd02e"), 0.0085); l.text = "Kunde"; l.outline_size = 22; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_visit(q, w.land); if q.home and not q.sign: var p := _tub(0, q.home); q.sign = Node3D.new(); _street(q).add_child(q.sign); q.sign.position = p + Vector3(q.home.q * 0.2, 0, -1.15); city.put("person_%d" % ((q.home.i + 3) % 8), q.sign, null, Vector3.ZERO, 0.95, 0.0 if q.home.q > 0 else PI); var l := city._label(q.sign, Vector3(0, 2.3, 0), 80, Color("#ffd02e"), 0.0085); l.text = "Kunde"; l.outline_size = 22; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	if q.home: _go(q, city._before(q.home), -1.0)
 	elif q.to and w.halls.get(q.to, 0) > 0: _go(q, edge_of(q.to), STOP)
 func _free(q: Truck) -> void: for k in busy.keys(): if busy[k] == q: busy.erase(k)
 # Weg vom Fahrstreifen rückwärts auf den Hof: u = 0 Straße, 1 Ladeplatz. Vorwärts hinaus ist derselbe Weg
 func _path(q: Truck, u: float) -> void:
-	var p: Vector3 = city.spot(q.to); var A := Vector2(p.x, p.z + LANE); var C := Vector2(p.x + DOCK.x, p.z + LANE); var B := Vector2(p.x + DOCK.x, p.z + DOCK.y); var m := 1 - u
-	q.c.p = m * m * A + 2 * m * u * C + u * u * B; var d := -(m * (C - A) + u * (B - C)); q.c.a = atan2(-d.y, d.x)
-func _tub(i: int, h: Dictionary) -> Vector3: return Vector3(h.q * 17.75, 0.05, city._before(h).p.y + city._before(h).d.y * CityMap.PITCH / 2 - h.q * 0.33 * K * -1 + (i - 0.5) * 1.05)
+	var p := CityMap.lot(Rules.at(q.to)); var A := Vector2(p.x, p.z + LANE); var C := Vector2(p.x + DOCK.x, p.z + LANE); var B := Vector2(p.x + DOCK.x, p.z + DOCK.y); var m := 1 - u
+	q.c.p = m * m * A + 2 * m * u * C + u * u * B; var d := -(m * (C - A) + u * (B - C)); q.c.a = atan2(-d.y, d.x); Traffic._show(q.c)
+func _tub(i: int, h: Dictionary) -> Vector3: return Vector3(h.col + h.q * 2.35, 0.05, city._before(h).p.y + city._before(h).d.y * CityMap.PITCH / 2 - h.q * 0.33 * K * -1 + (i - 0.5) * 1.05)
 func step(dt: float, w: Dictionary) -> void:
 	for i in Rules.IDS.size():
-		var id: String = Rules.IDS[i]; if city.plots[i].n > 0 and not lifts.has(id): var l := Lift.new(); add_child(l); l.setup(city); var p := CityMap.lot(i); l.pose(p.x + 0.55, p.z + BED, PI, 0.0); lifts[id] = l
+		var id: String = Rules.IDS[i]; if city.plots[i].n > 0 and not lifts.has(id): var l := Lift.new(); city.block[i / Rules.PER_LAND].add_child(l); l.setup(city); var p := CityMap.lot(i); l.pose(p.x + 0.55, p.z + BED, PI, 0.0); lifts[id] = l
 	for q in trucks: _truck(q, dt, w)
 	for h in heaps.duplicate():
 		h[1] -= dt; h[0].scale = Vector3.ONE * clampf(minf((h[2] - h[1]) * 1.1, h[1] / 1.2), 0.01, 1) * h[3]; if h[1] <= 0: h[0].queue_free(); heaps.erase(h)
@@ -113,17 +115,17 @@ func _truck(q: Truck, dt: float, w: Dictionary) -> void:
 			q.t = 0.0
 			if not q.home: city.traffic.park(c); q.state = "back"; return
 			if q.load: q.state = "kunde"; return
-			q.state = "trash"; for i in 2: tubs.append(city.put("w_tub", self, null, _tub(i, q.home))); q.job.append(tubs[-1])
-			q.job.append(city.put("worker", self, null, _tub(1, q.home) + Vector3(q.home.q * 0.2, 0, 1.1), 0.95, 0.0 if q.home.q > 0 else PI))
+			q.state = "trash"; for i in 2: tubs.append(city.put("w_tub", _street(q), null, _tub(i, q.home))); q.job.append(tubs[-1])
+			q.job.append(city.put("worker", _street(q), null, _tub(1, q.home) + Vector3(q.home.q * 0.2, 0, 1.1), 0.95, 0.0 if q.home.q > 0 else PI))
 		"kunde": # Ware an den Straßenrand stellen, der Kunde bezahlt
 			for i in q.units.size():
 				var o: Node3D = q.units[i]; var u := smoothstep(0.0, 1.0, clampf(q.t / 1.6 - i * 0.9, 0, 1)); if u <= 0: continue
-				if o.get_parent() == q.bed: o.set_meta("from", o.global_position); o.reparent(self, false); o.scale = Vector3.ONE; o.rotation = Vector3.ZERO
+				if o.get_parent() == q.bed: o.set_meta("from", _street(q).to_local(o.global_position)); o.reparent(_street(q), false); o.scale = Vector3.ONE; o.rotation = Vector3.ZERO
 				o.position = (o.get_meta("from") as Vector3).lerp(_tub(i, q.home) + Vector3(0, 0.02, 0), u) + Vector3(0, sin(u * PI) * 0.9, 0)
 			if q.sign: q.sign.position.y = 0.05 + absf(sin(q.t * 7)) * 0.16
 			if q.t < 3.4: return
 			for o in q.units: heaps.append([o, 5.0, 9.0, 1.0])
-			heaps.append([q.sign, 5.0, 9.0, 1.0]); sold.emit(_tub(1, q.home) + Vector3(0, 1.8, 0)); done.sold += 1; q.sign = null; q.units = []; q.load = ""; q.to = ""; q.home = {}; _free(q); city.traffic.leave(c); q.state = "roam"; q.t = 0.0
+			heaps.append([q.sign, 5.0, 9.0, 1.0]); sold.emit(CityMap.out(_tub(1, q.home) + Vector3(0, 1.8, 0))); done.sold += 1; q.sign = null; q.units = []; q.load = ""; q.to = ""; q.home = {}; _free(q); city.traffic.leave(c); q.state = "roam"; q.t = 0.0
 		"trash": # Müllabfuhr: Tonne hoch, auskippen, wieder hinstellen
 			for i in 2:
 				var u := clampf(q.t / LIFTUP - i, 0, 1); var o: MeshInstance3D = q.job[i]; if u > 0.55: o.mesh = City.model("w_bin")
@@ -135,7 +137,7 @@ func _truck(q: Truck, dt: float, w: Dictionary) -> void:
 			var u := minf(1, q.t / PARK); _path(q, smoothstep(0.0, 1.0, u)); if u >= 1: c.e.shut = false; q.t = 0.0; q.state = "tip" if q.load == "waste" else "unload" if q.load else "empty"
 		"tip":
 			var u := q.t / 3.4; q.bed.rotation.z = smoothstep(0.0, 0.35, u) * (1 - smoothstep(0.72, 1.0, u)) * 0.85; q.waste.position.x = 1.12 - smoothstep(0.25, 0.55, u) * 1.5; q.waste.scale = Vector3.ONE * maxf(0.01, 1 - smoothstep(0.4, 0.62, u))
-			if u > 0.4 and not q.job: var p: Vector3 = city.spot(q.to); var h := city.put("w_waste", self, null, Vector3(p.x + DOCK.x, 0.05, p.z + 2.75)); heaps.append([h, 9.0, 9.0, 1.05]); q.job = [h]; done.dump += 1
+			if u > 0.4 and not q.job: var p := CityMap.lot(Rules.at(q.to)); var h := city.put("w_waste", _yard(q), null, Vector3(p.x + DOCK.x, 0.05, p.z + 2.75)); heaps.append([h, 9.0, 9.0, 1.05]); q.job = [h]; done.dump += 1
 			if u >= 1: q.job = []; q.waste.visible = false; q.waste.position.x = 1.12; q.bed.rotation.z = 0.0; q.load = ""; _reload(q, w)
 		"empty": _reload(q, w)
 		"unload", "load":
@@ -151,15 +153,15 @@ func _truck(q: Truck, dt: float, w: Dictionary) -> void:
 			city.traffic.enter(c, STOP); done.out += 1; var here := q.to; q.to = q.job.pop_back() if q.job else ""; busy.erase(here); q.state = "roam"; q.t = 1.0
 func _reload(q: Truck, w: Dictionary) -> void: # an der eigenen Ladehalle (oder frei) gleich neue Ware mitnehmen
 	q.t = 0.0; var n := _next(q, q.to, w) if q.role in ["free", q.to] else ""; if not n: q.state = "wait"; return
-	q.job = [n]; q.load = goods(q.to); for i in 2: q.units.append(_unit(q.load))
+	q.job = [n]; q.load = goods(q.to); for i in 2: q.units.append(_unit(q.load, _yard(q)))
 	q.state = "load"
 # Eine Palette vom Stellplatz (f = 0) auf die Ladefläche (f = 1); Abladen läuft rückwärts
 func _lift(q: Truck, k: int, f: float) -> void:
-	var p: Vector3 = city.spot(q.to); var l: Lift = lifts[q.to]; var z := BED + (k - 0.5) * 2 * SLOT; var x := p.x; z += p.z; var m := x + 0.55
+	var p := CityMap.lot(Rules.at(q.to)); var l: Lift = lifts[q.to]; var z := BED + (k - 0.5) * 2 * SLOT; var x := p.x; z += p.z; var m := x + 0.55
 	l.run(f, [[0.0, m, p.z + BED, PI, 0.0], [0.12, x + 0.1, z, PI, 0.0], [0.2, x + 0.1, z, PI, 0.15], [0.3, m, z, PI, 0.3], [0.5, m, z, 0.0, 0.95], [0.62, x + DOCK.x - 1.0, z, 0.0, 0.95], [0.7, x + DOCK.x - 1.0, z, 0.0, 0.56], [0.82, m, z, 0.0, 0.56], [1.0, m, p.z + BED, PI, 0.0]])
 	for i in 2:
 		var o: Node3D = q.units[i]; var up := q.state == "load"; var g: float = f if i == k else (1.0 if i < k else 0.0); var on := g > 0.68; var bed := o.get_parent() == q.bed
-		if on != bed: o.reparent(q.bed if on else self, false)
+		if on != bed: o.reparent(q.bed if on else _yard(q), false)
 		if on: o.position = Vector3(1.12 + (i - 0.5) * 2 * SLOT / K, 0.1, 0); o.rotation = Vector3.ZERO; o.scale = Vector3.ONE / K
 		else:
 			o.scale = Vector3.ONE * (minf(1, q.t * 3) if up else 1.0); if g > 0.16: o.position = l.tip(); o.rotation.y = l.rotation.y + PI

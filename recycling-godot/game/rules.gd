@@ -2,12 +2,12 @@ class_name Rules
 # Spielregeln ohne Anzeige: Hallen, Automaten, Park, Welten, Ziele, Nebenaufgaben. w ist der Spielstand (Dictionary).
 # Zeiten in Millisekunden, gleiches Format wie idle.js der Browser-Fassung.
 const IDS := ["sort", "press", "rack", "depot", "shred", "wash", "melt", "bench", "bike", "robot", "power", "ship", "h13", "h14", "h15", "h16", "h17", "h18", "h19", "h20"]
-const COST := [8.0, 120.0, 1500.0, 18000.0, 240000.0, 3.2e6, 4.4e7, 6e8, 9e9, 1.4e11, 2.2e12, 3.5e13, 4e13, 2e14, 1e15, 4.5e15, 2e16, 9e16, 4e17, 1.8e18]
+const COST := [8.0, 120.0, 1500.0, 18000.0, 240000.0, 3.2e6, 4.4e7, 6e8, 9e9, 1.4e11, 2.2e12, 3.5e13, 3e12, 1.5e13, 7.5e13, 3.6e14, 1e16, 5e16, 2.5e17, 1.2e18]
 const PAY := [1.0, 7.0, 40.0, 260.0, 1500.0, 9000.0, 55000.0, 340000.0, 2.3e6, 1.6e7, 1.1e8, 8e8, 1.5e10, 7e10, 3.3e11, 1.5e12, 7e12, 3.3e13, 1.6e14, 7.5e14]
 const TIME := [1.5, 3.0, 5.0, 8.0, 12.0, 16.0, 22.0, 30.0, 40.0, 50.0, 60.0, 75.0, 75.0, 80.0, 80.0, 85.0, 85.0, 90.0, 90.0, 90.0]
 const GROW := 1.14
 const PER_LAND := 4
-const LANDS := [0.0, 9e4, 2.5e9, 1e13, 8e15]
+const LANDS := [0.0, 9e4, 2.5e9, 6e11, 1e15]
 # Maschinen zum Dazukaufen: Name, Preis als Vielfaches des Hallenpreises. Jede verdoppelt den Verdienst ihrer Halle.
 const MACH := [["Filteranlage", 60.0], ["Turbomotor", 4000.0], ["Steuerturm", 3e5]]
 const MILES := [10, 25, 50, 100, 150, 200, 300, 400, 500]
@@ -30,9 +30,29 @@ const WORLDS := [
 	{name = "Weihnachtsdorf", cost = 2e9, perk = "Der Park bringt +6 % statt +3 %", halls = ["Sägewerk", "Kartonpresse", "Papierfabrik", "Schneemobilwäsche", "Kerzengießerei", "Schlittenwerk", "Teddyklinik", "Pelletwerk", "Kugelbläserei", "Pulloverfabrik", "Skifabrik", "Kühlschrankwerk", "Baumhäckselei", "Modellbahnwerk", "Schaukelpferdwerk", "Schneemobilwerk", "Fernsehwerkstatt", "Autowaschstraße", "Geschenkfabrik", "Geschenkhafen"]},
 	{name = "Mondbasis", cost = 1e11, perk = "Verdient 6 statt 2 Stunden ohne dich", halls = ["Satellitenfang", "Trümmerpresse", "Mondsteinmühle", "Roverwäsche", "Kristallschliff", "Satellitenwerk", "Sauerstoffwerk", "Solarwerk", "Raumanzugwerk", "Chipfabrik", "Androidenwerk", "Roverwerk", "Raketenabbruch", "Treibstoffwerk", "Akkuwerk", "Mondgarten", "Goldschmelze", "Teleskopwerk", "Raketenwerft", "Raumstationswerft"]},
 ]
-const OWN := ["coins", "earned", "land", "halls", "auto", "mach", "prog", "deco", "trucks", "night", "quest", "questFor", "questN", "since"]
+# Viertel je Welt. Sind alle vier Hallen gebaut und alle vier Häuser vermietet, verdient das ganze Viertel mehr
+const TOWNS := [["Altstadt", "Seeviertel", "Bachviertel", "Feldviertel", "Schlossviertel"], ["Hafenviertel", "Dünenviertel", "Palmenviertel", "Werftviertel", "Fischerviertel"], ["Goldgräberstadt", "Kaktusviertel", "Schluchtviertel", "Kraterviertel", "Felsenviertel"], ["Tannenviertel", "Rentierviertel", "Eisviertel", "Bergviertel", "Sternenviertel"], ["Startviertel", "Kraterviertel", "Orbitviertel", "Kristallviertel", "Galaxieviertel"]]
+const TOWN_BONUS := 1.25
+# Häuser zum Vermieten, vier je Viertel
+const HOMES := 20
+const HOME_MAX := 10
+const HOME_GROW := 2.2
+const HOME_RENT := 6.0 # Miete im Verhältnis zur dritten Halle des Viertels. So bleiben die Hallen immer der größere Teil
+# Diese Stufen gibt es nur gegen ein Werbevideo, dafür gratis. Erst nach den ersten Bauten, und nie ohne Internet
+const FILM := [10, 25, 50, 100, 150, 200, 300, 400, 500]
+const FILM_FROM := 25.0
+# Tagesbonus: so viele Minuten Verdienst an Tag 1 bis 7
+const DAILY := [5, 8, 12, 16, 20, 30, 60]
+# Glücksrad: gleich große Felder. [Text, Art, Menge], coins in Minuten Verdienst
+const WHEEL := [["5 Min.", "coins", 5], ["×2 für 30 Min.", "boost", 0.5], ["15 Min.", "coins", 15], ["10 Min.", "coins", 10], ["×2 für 1 Std.", "boost", 1.0], ["30 Min.", "coins", 30], ["8 Min.", "coins", 8], ["2 Std.", "coins", 120]]
+const WHEEL_FILMS := 3
+# Aktionen im Shop: [Kennung, Titel, Preis, Stunden Verdienst, Stunden doppelt, Zugabe]
+const DEALS := [["start", "Starterpaket", "2,99 €", 6, 2, ""], ["rent", "Vermieter-Paket", "4,99 €", 8, 0, "homes"], ["turbo", "Turbo-Paket", "4,99 €", 12, 8, ""], ["land", "Viertel-Paket", "9,99 €", 12, 0, "land"], ["mach", "Maschinen-Paket", "9,99 €", 24, 0, "mach"], ["world", "Reise-Paket", "14,99 €", 24, 0, "world"], ["mega", "Mega-Paket", "19,99 €", 72, 8, "homes"]]
+const DEAL_HOURS := 3.0  # so lange läuft eine Aktion wirklich
+const DEAL_PAUSE := 3.0  # danach mindestens so lange keine
+const OWN := ["coins", "earned", "land", "homes", "halls", "auto", "mach", "prog", "deco", "trucks", "night", "quest", "questFor", "questN", "since"]
 # Art, Anzahl, Text
-const SIDE := [["hall", 15, "Baue 15 Hallen-Stufen"], ["deco", 2, "Verschönere den Park 2-mal"], ["invest", 1, "Nimm das Angebot eines Investors an"], ["shift", 1, "Gewinne eine Sonderschicht"], ["earn", 0, "Verdiene Münzen"], ["ad", 2, "Schau 2 Werbevideos"], ["help", 1, "Hilf jemandem in der Stadt"], ["hall", 40, "Baue 40 Hallen-Stufen"], ["travel", 1, "Besuche eine andere Welt"], ["tap", 20, "Starte Hallen 20-mal von Hand"], ["deco", 4, "Verschönere den Park 4-mal"], ["quest", 2, "Erfülle 2 Ziele"]]
+const SIDE := [["hall", 15, "Baue 15 Hallen-Stufen"], ["deco", 2, "Verschönere den Park 2-mal"], ["invest", 1, "Nimm das Angebot eines Investors an"], ["shift", 1, "Gewinne eine Sonderschicht"], ["earn", 0, "Verdiene Münzen"], ["ad", 2, "Schau 2 Werbevideos"], ["help", 1, "Hilf jemandem in der Stadt"], ["hall", 40, "Baue 40 Hallen-Stufen"], ["travel", 1, "Besuche eine andere Welt"], ["tap", 20, "Starte Hallen 20-mal von Hand"], ["deco", 4, "Verschönere den Park 4-mal"], ["quest", 2, "Erfülle 2 Ziele"], ["home", 3, "Baue 3 Haus-Stufen für deine Mieter"], ["wheel", 1, "Dreh einmal am Glücksrad"]]
 # Ziele: [wohin, Art, Bezug, Anzahl, Text]
 const QUESTS := [["sort", "earned", "", 1, "Tippe auf deine erste Halle"], ["sort", "hall", "sort", 5, ""], ["sort", "auto", "sort", 1, "Kaufe den ersten Automaten"], ["press", "hall", "press", 1, ""], ["sort", "hall", "sort", 10, ""], ["press", "auto", "press", 1, "Automat für die zweite Halle"], ["deco0", "deco", "0", 5, "Verbessere die Parkbank auf Stufe 5"], ["rack", "hall", "rack", 1, ""], ["shift", "shifts", "", 1, "Gewinne eine Sonderschicht"], ["press", "hall", "press", 25, ""], ["depot", "hall", "depot", 1, ""], ["team", "trucks", "", 1, "Kaufe einen zweiten LKW"], ["deco1", "deco", "1", 5, "Verbessere die Laterne auf Stufe 5"], ["land", "land", "", 1, "Kaufe das zweite Grundstück"], ["shred", "hall", "shred", 1, ""], ["shred", "hall", "shred", 10, ""], ["wash", "hall", "wash", 1, ""], ["world", "open", "", 1, "Entdecke die Hafenbucht"]]
 
@@ -52,9 +72,102 @@ static func deco_step(w) -> float: return 0.06 if w.world == 3 else 0.03
 static func deco_bonus(w) -> float: return deco_step(w) * w.deco.reduce(func(a, b): return a + b, 0)
 static func mult(w) -> float: return (1 + (0.5 if w.world == 1 else 0.25) * w.trucks) * (1 + deco_bonus(w)) * (1 + MEDAL * w.medals.count(true))
 static func boosted(w, now: float) -> bool: return now < w.boost
-static func pay(w, id: String) -> float: return PAY[at(id)] * w.halls[id] * 2.0 ** (count(MILES, w.halls[id]) + w.mach[id]) * mult(w)
+static func pay(w, id: String) -> float: return PAY[at(id)] * w.halls[id] * 2.0 ** (count(MILES, w.halls[id]) + w.mach[id]) * mult(w) * (TOWN_BONUS if town(w, land_of(id)) else 1.0)
+static func town(w, land: int) -> bool: # Viertel fertig?
+	for j in 4: if not w.halls[IDS[land * 4 + j]] or not w.homes[land * 4 + j]: return false
+	return true
+static func town_have(w, land: int) -> int:
+	var n := 0; for j in 4: n += int(w.halls[IDS[land * 4 + j]] > 0) + int(w.homes[land * 4 + j] > 0)
+	return n
+static func home_cost(i: int, n: int) -> float: return ceilf(COST[i / 4 * 4 + 2] * (0.4 + 0.4 * (i % 4)) * HOME_GROW ** n)
+static func home_base(i: int) -> float: var k := i / 4 * 4 + 2; return PAY[k] / TIME[k] * (0.4 + 0.4 * (i % 4)) * HOME_RENT
+static func rent(w, i: int) -> float: var n: int = w.homes[i]; return home_base(i) * n * (1 + 0.25 * n) * mult(w) * (TOWN_BONUS if n and town(w, i / 4) else 1.0) # je Sekunde
+static func rents(w) -> float:
+	var a := 0.0; for i in HOMES: if w.homes[i]: a += rent(w, i)
+	return a
+static func film(w, id: String) -> bool: return w.count.get("hall", 0) >= FILM_FROM and (int(w.halls[id]) + 1) in FILM # nächste Stufe nur mit Werbevideo
+static func room(w, id: String, k: int) -> int: # so viele Stufen sind bis zur nächsten Werbestufe noch frei
+	for m in FILM: if m > w.halls[id]: return mini(k, m - 1 - int(w.halls[id])) if w.count.get("hall", 0) >= FILM_FROM else k
+	return k
+static func film_buy(w, id: String) -> void: w.halls[id] += 1; tally(w, "hall"); _done(w)
+static func _done(w) -> void: if not w.medals[w.world] and finished(w): w.medals[w.world] = true; w.party = true
+# Bester Kauf, den man sich gerade leisten kann: [Art, Kennung, Preis], sonst leer
+static func best(w, films := true) -> Array:
+	# Plant wie ein guter Spieler: Wartezeit plus Zeit, bis es sich bezahlt hat. Kann auch etwas sein, wofür man noch spart
+	var r := maxf(rate(w, false), 0.5); var m := mult(w); var top := [INF, []]
+	var see := func(p: float, gain: float, what: Array) -> void: var s: float = maxf(0, p - w.coins) / r + p / maxf(gain, 1e-9); if s < top[0]: top[0] = s; top[1] = what
+	for i in IDS.size():
+		var id: String = IDS[i]; if land_of(id) > w.land: break
+		var n: int = w.halls[id]; if films and n and film(w, id): return ["hall", id, 0.0]
+		var one := cost(i, n); var now_: float = pay(w, id) / TIME[i]; var unit: float = PAY[i] / TIME[i] * m * 2.0 ** w.mach[id]
+		for k in [1, next_mile(n) - n]: if k > 0: see.call(cost(i, n, k), unit * (n + k) * 2.0 ** count(MILES, n + k) - now_, ["hall", id, one])
+		if not n: continue
+		var type := "mach" if w.auto[id] else "auto"; var p := price(w, type, id); if p: see.call(p, now_ * (1 if w.auto[id] else 4), [type, id, p])
+	for i in mini(HOMES, (w.land + 1) * 4):
+		var n: int = w.homes[i]; var p := price(w, "home", str(i)); if p: var one: float = home_base(i) * m; see.call(p, one * ((n + 1) * (1.25 + 0.25 * n) - n * (1 + 0.25 * n)), ["home", str(i), p])
+	for i in DECO.size(): var p := price(w, "deco", str(i)); if p: see.call(p, r * deco_step(w) / (1 + deco_bonus(w)), ["deco", str(i), p])
+	var tr := price(w, "truck"); if tr: var s := 0.5 if w.world == 1 else 0.25; see.call(tr, r * s / (1 + s * w.trucks), ["truck", "", tr])
+	var l := price(w, "land"); if l: var i: int = (w.land + 1) * PER_LAND; see.call(l + cost(i, 0, 10), PAY[i] / TIME[i] * m * 20, ["land", "", l])
+	return top[1]
+# ---- Tagesbonus und Glücksrad ----
+static func day(now: float) -> int: return floori((now / 60000 + Time.get_time_zone_from_system().bias) / 1440)
+static func daily_ready(w, now: float) -> bool: return day(now) > w.daily.day
+static func daily_pay(w, n: int) -> float: return maxf(100.0 * (n + 1), ceilf(rate(w, false) * 60 * DAILY[n % 7]))
+static func daily_claim(w, now: float) -> float: # wer einen Tag auslässt, fängt nicht von vorn an
+	if not daily_ready(w, now): return 0.0
+	var sum := daily_pay(w, w.daily.n); w.daily = {day = day(now), n = (int(w.daily.n) + 1) % 7}; w.coins += sum; return sum
+static func wheel_left(w, now: float) -> Array: return [1, WHEEL_FILMS] if day(now) > w.wheel.day else [1 - mini(1, w.wheel.n), WHEEL_FILMS - clampi(w.wheel.n - 1, 0, WHEEL_FILMS)] # [gratis, mit Video]
+static func wheel_text(w, k: int) -> String: return fmt(wheel_coins(w, k)) if WHEEL[k][1] == "coins" else WHEEL[k][0]
+static func wheel_coins(w, k: int) -> float: return maxf(20.0 * WHEEL[k][2], ceilf(rate(w, false) * 60 * WHEEL[k][2]))
+static func wheel_spin(w, now: float) -> int:
+	if day(now) > w.wheel.day: w.wheel = {day = day(now), n = 0}
+	if w.wheel.n > WHEEL_FILMS: return -1
+	w.wheel.n += 1; tally(w, "wheel"); return randi() % WHEEL.size()
+static func wheel_give(w, k: int, now: float) -> void:
+	if WHEEL[k][1] == "coins": w.coins += wheel_coins(w, k)
+	else: w.boost = minf(maxf(now, w.boost) + WHEEL[k][2] * HOUR, now + BOOST_MAX * HOUR)
+# ---- Aktionen ----
+static func deal(id: String) -> Array:
+	for q in DEALS: if q[0] == id: return q
+	return []
+static func deal_fits(w, id: String) -> bool: # nur anbieten, was wirklich etwas bringt
+	match deal(id)[5] if deal(id) else "x":
+		"homes": return range(mini(HOMES, (w.land + 1) * 4)).any(func(i): return w.homes[i] < HOME_MAX)
+		"land": return w.land + 1 < LANDS.size()
+		"world": return w.open + 1 < WORLDS.size()
+		"mach": return IDS.any(func(i): return w.auto[i] and w.mach[i] < MACH.size())
+		"x": return false
+	return id != "start" or not w.starter
+static func deal_coins(w, id: String) -> float: return maxf(3000.0 * deal(id)[3], ceilf(rate(w, false) * 3600 * deal(id)[3]))
+static func deal_text(w, id: String) -> Array: # genau das ist drin
+	var q := deal(id); var l := ["%s Münzen" % fmt(deal_coins(w, id))]; if q[4]: l.append("%d Stunden doppelter Verdienst" % q[4])
+	match q[5]:
+		"homes": l.append("Jedes Haus in deinen Vierteln eine Stufe höher")
+		"land": l.append("%s wird sofort frei" % TOWNS[w.world][w.land + 1])
+		"world": l.append("%s wird sofort frei" % WORLDS[w.open + 1].name)
+		"mach": l.append("Für jede Automaten-Halle eine Maschine")
+	return l
+static func deal_give(w, id: String, now: float) -> void:
+	var q := deal(id); w.coins += deal_coins(w, id); if q[4]: w.boost = maxf(now, w.boost) + q[4] * HOUR
+	match q[5]:
+		"homes": for i in mini(HOMES, (w.land + 1) * 4): w.homes[i] = mini(HOME_MAX, w.homes[i] + 1)
+		"land": w.land = mini(LANDS.size() - 1, w.land + 1)
+		"world": w.open = mini(WORLDS.size() - 1, w.open + 1)
+		"mach": for i in IDS: if w.auto[i]: w.mach[i] = mini(MACH.size(), w.mach[i] + 1)
+	if id == "start": w.starter = true
+	if w.deal.id == id: w.deal.id = ""
+static func deal_on(w, now: float) -> bool: return w.deal.id != "" and now < w.deal.until
+static func deal_next(w, now: float) -> bool: # neue Aktion starten, wenn es Zeit dafür ist
+	if deal_on(w, now) or now < w.deal.until + DEAL_PAUSE * HOUR and w.deal.until > 0: return false
+	for k in DEALS.size():
+		var i: int = (w.deal.pos + k) % DEALS.size(); if not deal_fits(w, DEALS[i][0]): continue
+		w.deal = {id = DEALS[i][0], until = now + DEAL_HOURS * HOUR, pos = i + 1}; return true
+	return false
+static func deals_today(w, now: float) -> Array: # zwei weitere Angebote, wechseln jeden Tag
+	var l := []; for k in DEALS.size(): var id: String = DEALS[(day(now) * 2 + k) % DEALS.size()][0]; if l.size() < 2 and id != w.deal.id and deal_fits(w, id): l.append(id)
+	return l
 static func rate(w, auto := true) -> float:
-	var a := 0.0
+	var a := rents(w)
 	for i in IDS.size(): if w.halls[IDS[i]] and (not auto or w.auto[IDS[i]]): a += pay(w, IDS[i]) / TIME[i]
 	return a
 static func tally(w, kind: String, n := 1.0) -> void: w.count[kind] = w.count.get(kind, 0.0) + n
@@ -63,7 +176,7 @@ static func tap(w, id: String) -> bool:
 	if not w.halls.get(id, 0) or w.auto[id] or w.prog[id] > 0: return false
 	w.prog[id] = 1e-6; tally(w, "tap"); return true
 static func tick(w, dt: float, now: float) -> Array:
-	var out := []; var k := 2 if boosted(w, now) else 1
+	var out := []; var k := 2 if boosted(w, now) else 1; var r := rents(w) * dt * k; if r: w.coins += r; w.earned += r; tally(w, "earn", r)
 	for i in IDS.size():
 		var id: String = IDS[i]
 		if not w.halls[id] or (not w.prog[id] and not w.auto[id]): continue
@@ -84,6 +197,7 @@ static func price(w, type: String, id := "", k := 1) -> float:
 		"hall": return cost(at(id), w.halls[id], k) if at(id) >= 0 and land_of(id) <= w.land else 0.0
 		"auto": return COST[at(id)] * (6 if w.world == 2 else 12) if at(id) >= 0 and w.halls[id] and not w.auto[id] else 0.0
 		"mach": return COST[at(id)] * MACH[w.mach[id]][1] if at(id) >= 0 and w.halls[id] and w.mach[id] < MACH.size() else 0.0
+		"home": return home_cost(int(id), w.homes[int(id)]) if int(id) / 4 <= w.land and w.homes[int(id)] < HOME_MAX else 0.0
 		"land": return LANDS[w.land + 1] if w.land + 1 < LANDS.size() else 0.0
 		"truck": return TRUCKS[w.trucks + 1] if w.trucks + 1 < TRUCKS.size() else 0.0
 		"night": return 0.0 if w.night else NIGHT
@@ -96,8 +210,8 @@ static func buy(w, type: String, id := "", k := 1) -> bool:
 	w.coins -= p
 	match type:
 		"hall":
-			w.halls[id] += k; tally(w, "hall", k)
-			if not w.medals[w.world] and finished(w): w.medals[w.world] = true; w.party = true
+			w.halls[id] += k; tally(w, "hall", k); _done(w)
+		"home": w.homes[int(id)] += 1; tally(w, "home")
 		"auto": w.auto[id] = true
 		"mach": w.mach[id] += 1; tally(w, "mach")
 		"land": w.land += 1
@@ -188,11 +302,12 @@ static func clean_name(v) -> String:
 	while s.contains("  "): s = s.replace("  ", " ")
 	return s.strip_edges().left(14).strip_edges()
 static func own(d: Dictionary, now: float) -> Dictionary:
-	var land := int(num(d.get("land"), 0, LANDS.size() - 1)); var dd = d.get("deco"); var o := {coins = num(d.get("coins"), 0, 1e300), earned = num(d.get("earned"), 0, 1e300), land = land, halls = {}, auto = {}, mach = {}, prog = {}, deco = [],
+	var land := int(num(d.get("land"), 0, LANDS.size() - 1)); var dd = d.get("deco"); var o := {coins = num(d.get("coins"), 0, 1e300), earned = num(d.get("earned"), 0, 1e300), land = land, homes = [], halls = {}, auto = {}, mach = {}, prog = {}, deco = [],
 		trucks = int(num(d.get("trucks"), 0, TRUCKS.size() - 1)), night = d.get("night") == true, quest = int(num(d.get("quest"), 0, 1e6)), questFor = int(num(d.get("questFor"), -1, 1e6)), questN = int(num(d.get("questN"), 0, 1e6)), since = num(d.get("since"), 0, now, now)}
 	for id in IDS:
 		o.halls[id] = 0 if land_of(id) > land else int(num(_sub(d, "halls").get(id), 1 if id == "sort" else 0, 5000))
 		o.auto[id] = _sub(d, "auto").get(id) == true; o.mach[id] = int(num(_sub(d, "mach").get(id), 0, MACH.size())) if o.halls[id] else 0; o.prog[id] = num(_sub(d, "prog").get(id), 0, 0.999)
+	var hh = d.get("homes"); for i in HOMES: o.homes.append(int(num(hh[i], 0, HOME_MAX)) if hh is Array and i < hh.size() and i / 4 <= land else 0)
 	for i in DECO.size(): o.deco.append(int(num(dd[i], 0, DECO_MAX)) if dd is Array and i < dd.size() else 0)
 	return o
 static func _sub(d: Dictionary, k: String) -> Dictionary: return d[k] if d.get(k) is Dictionary else {}
@@ -203,7 +318,7 @@ static func tidy(d, now: float) -> Dictionary:
 	var open := int(num(d.get("open"), 0, WORLDS.size() - 1)); var world := int(num(d.get("world"), 0, open)); var w := own(d, now); var ws = d.get("worlds"); var md = d.get("medals"); var sd := _sub(d, "side"); var list := []
 	if sd.get("list") is Array:
 		for q in sd.list: if q is Dictionary and list.size() < 3 and num(q.get("k"), -1, 99) >= 0 and q.k < SIDE.size(): list.append({k = int(q.k), need = num(q.get("need"), 1, 1e300, 1), from = num(q.get("from"), 0, 1e300), got = q.get("got") == true, skip = q.get("skip") == true})
-	w.merge({v = 3, world = world, open = open, worlds = [], medals = [], count = {}, side = {list = list, pos = int(num(sd.get("pos"), 0, SIDE.size() - 1)), next = num(sd.get("next"), 0, now + SIDE_WAIT), chest = sd.get("chest") == true}, party = d.get("party") == true, starter = d.get("starter") == true, noads = d.get("noads") == true,
+	w.merge({v = 3, world = world, open = open, worlds = [], medals = [], count = {}, side = {list = list, pos = int(num(sd.get("pos"), 0, SIDE.size() - 1)), next = num(sd.get("next"), 0, now + SIDE_WAIT), chest = sd.get("chest") == true}, party = d.get("party") == true, starter = d.get("starter") == true, daily = {day = int(num(_sub(d, "daily").get("day"), 0, 1e7)), n = int(num(_sub(d, "daily").get("n"), 0, 6))}, wheel = {day = int(num(_sub(d, "wheel").get("day"), 0, 1e7)), n = int(num(_sub(d, "wheel").get("n"), 0, 9))}, deal = {id = str(_sub(d, "deal").get("id", "")), until = num(_sub(d, "deal").get("until"), 0, now + DEAL_HOURS * HOUR), pos = int(num(_sub(d, "deal").get("pos"), 0, 99))},
 		boost = num(d.get("boost"), 0, now + BOOST_MAX * HOUR), shifts = int(num(d.get("shifts"), 0, 1e9)), robot = int(num(d.get("robot"), 0, 5)), autoOn = d.get("autoOn") != false, stars = [], up = {}, managers = {}, jobs = int(num(d.get("jobs"), 0, 1e9)), free = num(d.get("free"), 0, now), tour = d.get("tour") == true, mute = d.get("mute") == true, name = clean_name(d.get("name"))})
 	for i in 20: w.stars.append(int(num(d.stars[i], 0, 3)) if d.get("stars") is Array and i < d.stars.size() else 0)
 	for m in ["plastic", "metal", "paper", "glass"]: w.up[m] = int(num(_sub(d, "up").get(m), 0, 3))
@@ -211,8 +326,9 @@ static func tidy(d, now: float) -> Dictionary:
 	for i in WORLDS.size():
 		w.worlds.append(own(ws[i], now) if ws is Array and i < ws.size() and ws[i] is Dictionary and i != world and i <= open else null)
 		w.medals.append(md is Array and i < md.size() and md[i] == true)
-	for k in ["hall", "deco", "ad", "help", "invest", "earn", "travel", "tap", "quest", "mach", "shift"]: w.count[k] = num(_sub(d, "count").get(k), 0, 1e300)
+	for k in ["hall", "deco", "ad", "help", "invest", "earn", "travel", "tap", "quest", "mach", "shift", "home", "wheel"]: w.count[k] = num(_sub(d, "count").get(k), 0, 1e300)
 	if not w.medals[world] and finished(w): w.medals[world] = true; w.party = true
+	if not deal(w.deal.id): w.deal.id = ""
 	return w
 
 static func dots(n: float) -> String:

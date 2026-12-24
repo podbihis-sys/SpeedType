@@ -18,6 +18,8 @@ PGURL=postgresql://... node test/admin.cjs              # Auswertung prüfen. Le
 godot --headless --path . --export-debug Android build/recycling-chaos.apk   # Android-Testdatei
 godot --headless --path . -s res://test/town.gd        # Verkehr und Wege: keine Berührungen
 godot --headless --path . -s res://test/harbor.gd      # Hafen: Schiffe und LKW berühren sich nie
+godot --headless --path . -s res://test/map.gd         # Karten: Viertel überlappen nicht, keine Kurve zu eng
+godot --headless --path . -s res://test/pace.gd        # Spieltempo: wann welches Viertel frei wird (RC_WORLD=0 bis 4, etwa 30 s)
 node tools/show.mjs                                       # Start-Show neu berechnen (Takt, Liedzeilen, Figuren) -> intro/show.json
 python3 tools/sheet.py                                     # Schriftzüge der Show neu malen -> intro/show.webp
 tools/film.sh VIDEO.mp4                                   # Intro-Video für Browser und App umwandeln
@@ -33,5 +35,9 @@ Modelle neu erzeugen: `node tools/export_models.cjs`, danach `godot --headless -
 
 Drin: fünf Welten mit je 20 Hallen und eigenen Themen, Automaten, Maschinen, Park, Verkehr mit Ampeln, Ziele, Nebenaufgaben, Truhe, Investoren und Einsätze, Einführung, Sonderschicht mit 20 Leveln, Shop, Auswertung.
 Fehlt noch: echte Werbung und echte Käufe, beides ist im Spiel als Test gekennzeichnet. Siehe `RELEASE.md`.
+Jede Welt hat fünf Viertel und einen Park auf einer eigenen, unregelmäßigen Karte (`game/map.gd`, Landschaft in `game/land.gd`). Je Viertel vier Hallen und vier Häuser mit Miete; ist alles gebaut, verdient das Viertel 25 % mehr. Der grüne Knopf kennt immer den besten Kauf.
+
+Werbung und Käufe (alles Test): Bestimmte Stufen (10, 25, 50 …) gibt es nach den ersten 25 Bauten nur gegen ein Werbevideo, ohne Internet normal für Münzen. Nach zwölf Bauten kommt eine Vollbild-Werbung, höchstens alle drei Minuten. Statt fester Münzpakete gibt es wechselnde Aktionen mit echter Laufzeit, dazu Tagesbonus und Glücksrad. „Werbefrei“ gibt es nicht. Vor dem Start prüfen: Glücksrad und Pflichtwerbung nach den Regeln der Stores und Werbenetze.
+
 Ohne Internet läuft das Spiel weiter, aber ohne Werbung, Investoren, Besucher, Extra-Münzen und Shop.
 Der Spielstand der Browser-Fassung wird nicht übernommen.

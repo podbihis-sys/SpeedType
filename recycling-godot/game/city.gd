@@ -18,7 +18,10 @@ var look_mat: ShaderMaterial   # Farben der Welt
 var raw_mat: ShaderMaterial    # Kulisse, Farben schon passend
 var plots := []
 var deco := []
-var traffic := Traffic.new()
+var traffic: Traffic
+var block: Array[Node3D] = [] # je Viertel ein Knoten, der gerade Rechnung in die gedrehte Lage bringt
+var green: Node3D # Park
+var land: Land
 var park := Walkers.new()
 var walkers := []
 var riders := []
@@ -50,6 +53,9 @@ var t := 0.0
 var coin_at := {}
 var air := 0.0
 var chased: Traffic.Edge
+var lap := 0
+var route := Vector2(0, 16)
+var open_land := 0
 
 static func model(n: String) -> Mesh:
 	if not cache.has(n): cache[n] = load("res://models/%s.res" % n)
@@ -61,41 +67,42 @@ func blob(parent: Node3D, size: Vector2, y := 0.07, strength := 0.42, edge := 0.
 	s.set_shader_parameter("size", size); s.set_shader_parameter("edge", edge); s.set_shader_parameter("strength", strength); m.material_override = s; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; parent.add_child(m); m.position = Vector3(0, y, z)
 func _mat(row: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = preload("res://shaders/toon.gdshader"); m.set_shader_parameter("pal", preload("res://models/palette.png")); m.set_shader_parameter("noise", preload("res://models/noise.png")); m.set_shader_parameter("row", float(row)); return m
-func _plane(w: float, d: float, mat: Material, pos: Vector3) -> MeshInstance3D:
-	var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(w, d); m.mesh = p; m.material_override = mat; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); m.position = pos; return m
+func _plane(w: float, d: float, mat: Material, pos: Vector3, on: Node3D = self) -> MeshInstance3D:
+	var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(w, d); m.mesh = p; m.material_override = mat; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; on.add_child(m); m.position = pos; return m
 
 func setup(w: int, player: String) -> void:
-	world = w; info = JSON.parse_string(FileAccess.get_file_as_string("res://models/info.json")); look_mat = _mat(w); raw_mat = _mat(5)
+	world = w; CityMap.use(w); traffic = Traffic.new(); info = JSON.parse_string(FileAccess.get_file_as_string("res://models/info.json")); look_mat = _mat(w); raw_mat = _mat(5)
 	_light()
-	put("ground_%d" % w, self, raw_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; put("world_%d" % w, self, raw_mat)
-	put("mark_%d" % w, self, look_mat, Vector3(0, 0, CityMap.FRONT - CityMap.ROWS * CityMap.PITCH - 9), 1.0).position.y = Harbor.SEA if w == 1 else 0.0 # Wahrzeichen am Ende der Hauptstraße
+	for b in CityMap.blocks: var n := Node3D.new(); add_child(n); n.transform = b.xf; block.append(n)
+	green = Node3D.new(); block[CityMap.PARK].add_child(green); green.position.x = CityMap.PARK * CityMap.FAR
+	land = Land.new(); add_child(land); land.setup(self)
 	mark = _plane(CityMap.LOT.x - 0.1, CityMap.LOT.y - 0.1, _flat("#fff3b8"), Vector3.ZERO); mark.visible = false
 	passes = Pass.new(); add_child(passes); passes.setup(self); traffic.seen = passes.seen
 	# Grundstücke
 	for i in Rules.IDS.size():
-		var p := CityMap.lot(i); var g := Node3D.new(); add_child(g); g.position = p
+		var p := CityMap.lot(i); var on := block[i / Rules.PER_LAND]; var g := Node3D.new(); on.add_child(g); g.position = p
 		var pads := []
 		for k in 2:
 			var c: Color = preload("res://models/palette.png").get_image().get_pixel(int(info.pads[w][k]), 5); var m := ShaderMaterial.new(); m.shader = preload("res://shaders/pad.gdshader"); m.set_shader_parameter("color", c); m.set_shader_parameter("grain", preload("res://models/grain.png"))
-			pads.append(_plane(CityMap.LOT.x - 0.7, CityMap.LOT.y - 0.7, m, p + Vector3(0, 0.045, -0.5)))
-		plots.append({id = Rules.IDS[i], p = p, g = g, pads = pads, empty = put("empty", self, null, p), wild = put("wild_0", self, null, p, 1.0, i * PI), n = -1, pop = 1.0, h = 1.6, plant = null, extras = [], m = 0})
+			pads.append(_plane(CityMap.LOT.x - 0.7, CityMap.LOT.y - 0.7, m, p + Vector3(0, 0.045, -0.5), on))
+		plots.append({id = Rules.IDS[i], p = p, g = g, pads = pads, o = CityMap.out(p), empty = put("empty", on, null, p), wild = put("wild_0", on, null, p, 1.0, i * PI), n = -1, pop = 1.0, h = 1.6, plant = null, extras = [], m = 0})
 	for i in 10: deco.append({i = i, list = [], key = "", n = 0, pop = 1.0, spin = []})
 	# Schild am Parktor und Banner
-	sign_label = _label(self, Vector3(0, 3.5, 10.12), 96, Color.WHITE, 0.0092)
+	sign_label = _label(green, Vector3(0, 3.5, 10.12), 96, Color.WHITE, 0.0092)
 	# Verkehr
-	for i in 6: _drive("car_%d" % (i % 7), 2.1, 3.6 + randf() * 0.8)
-	for i in 4: _drive("bike_%d" % (i % 4), 1.7, 2.7)
+	for i in 9: _drive("car_%d" % (i % 7), 2.1, 3.6 + randf() * 0.8)
+	for i in 6: _drive("bike_%d" % (i % 4), 1.7, 2.7)
 	for q in [["police", 2.1, 3.8, -0.1, 1.14, 0.24], ["fireTruck", 3.4, 3.2, 1.1, 1.62, 0.32], ["ambulance", 2.5, 3.6, 0.5, 1.5, 0.3]]:
 		var c := _drive(q[0], q[1], q[2]); beat[q[0]] = c; if c: _siren(c.node, q[3], q[4], q[5])
 	haul = Haul.new(); add_child(haul); haul.setup(self); _lights()
-	for i in 8: var n := put("person_%d" % i, self); blob(n, Vector2(1, 1), 0.03, 0.4, 0.5); walkers.append([n, park.add(0.85 + (i % 4) * 0.12)])
-	for i in 8: riders.append([put("rider_%d" % (i % 6), self, null, Vector3.ZERO, 0.92), park.add(2.1 + (i % 3) * 0.25, true)])
-	for i in 3: sitters.append(put("person_%d" % [4, 1, 2][i], self, null, Vector3.ZERO, 0.85))
+	for i in 8: var n := put("person_%d" % i, green); blob(n, Vector2(1, 1), 0.03, 0.4, 0.5); walkers.append([n, park.add(0.85 + (i % 4) * 0.12)])
+	for i in 8: riders.append([put("rider_%d" % (i % 6), green, null, Vector3.ZERO, 0.92), park.add(2.1 + (i % 3) * 0.25, true)])
+	for i in 3: sitters.append(put("person_%d" % [4, 1, 2][i], green, null, Vector3.ZERO, 0.85))
 	if w == 1: for i in 4: boats.append(put("boat_%d" % i, self, raw_mat))
 	heli = Node3D.new(); add_child(heli); heli.scale = Vector3.ONE * 0.85; heli.position = Vector3(20, 11, -10); put("heli", heli); rotor = put("rotor", heli, null, Vector3(0, 1.28, 0)); _siren(heli, -0.4, -0.86, 0.2)
 	plane = Node3D.new(); add_child(plane); put("plane", plane); banner = _label(plane, Vector3(-9.6, 0, 0), 110, Color("#c93524"), 0.0085, Color("#fff6e3")); banner.rotation.x = -0.75
-	for i in 8: var f := put("flame_%d" % (i % 2), self); f.visible = false; flames.append(f); var o := put("item_%s" % ["bottle", "can", "news", "cup", "jar", "canister", "can", "bottle"][i], self, null, Vector3(CityMap.TRASH[i].x, 0.06, CityMap.TRASH[i].y), 1.25); o.visible = false; waste.append(o)
-	if w == 1: harbor = Harbor.new(); add_child(harbor); harbor.setup(self)
+	for i in 8: var f := put("flame_%d" % (i % 2), self); f.visible = false; flames.append(f); var o := put("item_%s" % ["bottle", "can", "news", "cup", "jar", "canister", "can", "bottle"][i], green, null, Vector3(CityMap.TRASH[i].x, 0.06, CityMap.TRASH[i].y), 1.25); o.visible = false; waste.append(o)
+	if w == 1: harbor = Harbor.new(); add_child(harbor); harbor.transform = Land.QUAY; harbor.setup(self)
 	if w == 3: _snow()
 	set_player(player)
 func set_player(n: String) -> void:
@@ -130,8 +137,8 @@ func _drive(n: String, length: float, speed: float) -> Traffic.Car:
 	var c := traffic.add(length, speed); if not c: return null
 	c.node = Node3D.new(); add_child(c.node); put(n, c.node, null, Vector3.ZERO, 0.88 if n.begins_with("truck") else 1.0); blob(c.node, Vector2(length + 0.7, 1.75), 0.035, 0.5, 0.6); return c
 func _lights() -> void:
-	for e in traffic.edges: if traffic.has_light(e.b): spots.append([e, e.p.x + e.d.x * (e.L - 2) - e.d.y * 2.02, e.p.y + e.d.y * (e.L - 2) + e.d.x * 2.02, ""])
-	lamps = MultiMesh.new(); lamps.transform_format = MultiMesh.TRANSFORM_3D; lamps.use_colors = true; var b := SphereMesh.new(); b.radius = 0.2; b.height = 0.4; b.radial_segments = 8; b.rings = 4; lamps.mesh = b; lamps.instance_count = spots.size() * 3
+	for e in traffic.edges: if traffic.has_light(e.b): var q := CityMap.out2(e.p2 - e.d2 * 2.1 + Vector2(-e.d2.y, e.d2.x) * 2.1); spots.append([e, q.x, q.y, ""]); land.pole(q)
+	land.poles_done(); lamps = MultiMesh.new(); lamps.transform_format = MultiMesh.TRANSFORM_3D; lamps.use_colors = true; var b := SphereMesh.new(); b.radius = 0.2; b.height = 0.4; b.radial_segments = 8; b.rings = 4; lamps.mesh = b; lamps.instance_count = spots.size() * 3
 	for i in spots.size(): for k in 3: lamps.set_instance_transform(i * 3 + k, Transform3D(Basis.IDENTITY, Vector3(spots[i][1], 2.48 - k * 0.33, spots[i][2])))
 	var m := MultiMeshInstance3D.new(); m.multimesh = lamps; var q := _flat("#ffffff"); q.vertex_color_use_as_albedo = true; m.material_override = q; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
 
@@ -161,53 +168,61 @@ func _plant(d: Dictionary, n: int) -> void:
 	d.key = key; d.n = n; d.spin = []; for o in d.list: o.queue_free()
 	d.list = []
 	for s in info.spots[d.i].slice(0, some):
-		var k: float = s[2] if n else 0.9; var o := Node3D.new(); add_child(o); o.position = Vector3(s[0], 2.4 if n and d.i == 9 else 0.05, s[1]); o.rotation.y = s[3] if n and s.size() > 3 else 0.0; o.set_meta("k", k); d.list.append(o)
+		var k: float = s[2] if n else 0.9; var o := Node3D.new(); green.add_child(o); o.position = Vector3(s[0], 2.4 if n and d.i == 9 else 0.05, s[1]); o.rotation.y = s[3] if n and s.size() > 3 else 0.0; o.set_meta("k", k); d.list.append(o)
 		if not n: put("crate", o); continue
 		put("deco_2_%d_%d" % [style, world] if d.i == 2 else "deco_%d_%d" % [d.i, style], o)
 		if d.i in [0, 3, 8]: blob(o, Vector2(3, 2.4), 0.03, 0.4, 0.9)
 		if d.i == 7: var v: Array = info.spin[str(style)]; d.spin.append(put("spin_%d" % style, o, null, Vector3(v[0], v[1], v[2])))
 func refresh(w: Dictionary, fresh := "") -> void:
+	open_land = w.land
 	for i in 10: var d: Dictionary = deco[i]; var was: String = d.key; _plant(d, w.deco[i]); if fresh == "deco%d" % i: d.pop = 0.35 if was == d.key else 0.0
 	for i in plots.size():
 		var b: Dictionary = plots[i]; var own: bool = i < (w.land + 1) * Rules.PER_LAND; var n := Rules.look(w.halls[b.id]); var was: int = b.n
 		var mach: int = w.mach[b.id]; if b.n != n: b.m = mach; _build(b, n)
 		elif b.m != mach: b.m = mach; _extras(b)
 		b.g.visible = own and n > 0; b.empty.visible = own and not n; b.wild.visible = not own; b.pads[0].visible = own; b.pads[1].visible = not own; if fresh == b.id: b.pop = 0.35 if was == n else 0.0
-	haul.grow(w)
+	haul.grow(w); land.show_homes(w, fresh); land.uncover(w.land)
 
 # ---- Orte ----
 func spot(id: String) -> Vector3:
-	if id == "npc": return npc.position if npc else Vector3.ZERO
-	if id == "thief": return Vector3(thief.p.x, 0, thief.p.y) if thief else Vector3.ZERO
-	if id.begins_with("deco"): var s: Array = info.spots[int(id.substr(4))][0]; return Vector3(s[0], 0, s[1])
-	if id.begins_with("land"): return Vector3(0, 0, -(int(id.substr(4)) * 2 + 0.5) * CityMap.PITCH)
-	return plots[Rules.at(id)].p
+	if id == "npc": return npc.global_position if npc else Vector3.ZERO
+	if id == "thief": return Vector3(thief.pos.x, 0, thief.pos.y) if thief else Vector3.ZERO
+	if id.begins_with("deco"): var s: Array = info.spots[int(id.substr(4))][0]; return green.global_transform * Vector3(s[0], 0, s[1])
+	if id.begins_with("land"): var q: Vector2 = CityMap.blocks[int(id.substr(4))].at; return Vector3(q.x, 0, q.y)
+	if id.begins_with("home"): return land.home_at(int(id.substr(4)))
+	return plots[Rules.at(id)].o
 func top(id: String) -> Vector3:
 	var p := spot(id)
 	if id == "npc": return Vector3(p.x, 2.6, p.z)
 	if id == "thief": return p + Vector3(0, 1.9, 0)
 	if id.begins_with("deco"): var i := int(id.substr(4)); return p + Vector3(0, HEIGHT[i] if deco[i].n else 1.3, 0)
 	if id.begins_with("land"): return p + Vector3(0, 1, 0)
-	var b: Dictionary = plots[Rules.at(id)]; return p + Vector3(0, b.h, -4.4 if b.n > 0 else -0.8)
+	if id.begins_with("home"): return p + Vector3(0, land.home_top(int(id.substr(4))), 0)
+	var b: Dictionary = plots[Rules.at(id)]; return CityMap.out(b.p + Vector3(0, b.h, -4.4 if b.n > 0 else -0.8))
 # Was der Finger trifft: erst Gebäude und Parkteile in ihrer Höhe, dann der Boden
-func hit(from: Vector3, dir: Vector3, land: int) -> String:
+func hit(from: Vector3, dir: Vector3, land_: int) -> String:
 	var best := ""; var near := INF
 	for i in plots.size():
-		var b: Dictionary = plots[i]; if i / Rules.PER_LAND > land or b.n <= 0: continue
-		var q = AABB(b.p + Vector3(-5.6, 0, -7), Vector3(11.2, b.h, 5.8)).intersects_ray(from, dir); if q != null and from.distance_to(q) < near: near = from.distance_to(q); best = b.id
+		var b: Dictionary = plots[i]; if i / Rules.PER_LAND > land_ or b.n <= 0: continue
+		var back: Transform3D = CityMap.blocks[i / Rules.PER_LAND].xf.affine_inverse(); var f := back * from; var q = AABB(b.p + Vector3(-5.6, 0, -7), Vector3(11.2, b.h, 5.8)).intersects_ray(f, back.basis * dir); if q != null and f.distance_to(q) < near: near = f.distance_to(q); best = b.id
+	var home := land.hit(from, dir, land_); if home[1] < near: near = home[1]; best = home[0]
+	var gf := green.global_transform.affine_inverse() * from; var gd := green.global_transform.basis.inverse() * dir
 	for d in deco: if d.n: for s in info.spots[d.i].slice(0, d.n): for k in [0.35, 0.7]:
-		var y: float = HEIGHT[d.i] * k; var p := from - dir * (from.y - y) / dir.y; if Vector2(p.x - s[0], p.z - s[1]).length() < 1.5 and from.distance_to(p) < near: near = from.distance_to(p); best = "deco%d" % d.i
-	return best if best else at(from - dir * from.y / dir.y, land)
-func at(p: Vector3, land: int) -> String:
-	for d in deco: for s in info.spots[d.i].slice(0, maxi(1, d.n)): if Vector2(p.x - s[0], p.z - s[1]).length() < (4.0 if d.i == 4 else 1.8): return "deco%d" % d.i
-	for i in plots.size():
-		var q: Vector3 = plots[i].p; if absf(p.x - q.x) >= CityMap.LOT.x / 2 or absf(p.z - q.z + 0.5) >= CityMap.LOT.y / 2: continue
-		var l := i / Rules.PER_LAND; return plots[i].id if l <= land else "land%d" % l if l == land + 1 else ""
+		var y: float = HEIGHT[d.i] * k; var p := gf - gd * (gf.y - y) / gd.y; if Vector2(p.x - s[0], p.z - s[1]).length() < 1.5 and gf.distance_to(p) < near: near = gf.distance_to(p); best = "deco%d" % d.i
+	return best if best else at(from - dir * from.y / dir.y, land_)
+func at(p: Vector3, land_: int) -> String:
+	var g := green.global_transform.affine_inverse() * p
+	for d in deco: for s in info.spots[d.i].slice(0, maxi(1, d.n)): if Vector2(g.x - s[0], g.z - s[1]).length() < (4.0 if d.i == 4 else 1.8): return "deco%d" % d.i
+	for k in 5:
+		var q := CityMap.inn(p, k); var b: Dictionary = CityMap.blocks[k]; if absf(q.x - b.off) > b.half.x or absf(q.z - (b.lines[0] + b.lines[-1]) / 2) > b.half.y: continue
+		if k > land_: return "land%d" % k if k == land_ + 1 else ""
+		for i in range(k * 4, k * 4 + 4): var o: Vector3 = plots[i].p; if absf(q.x - o.x) < CityMap.LOT.x / 2 and absf(q.z - o.z + 0.5) < CityMap.LOT.y / 2: return plots[i].id
+		for h in CityMap.homes: if h.land == k and absf(q.x - h.x) < 4.3 and absf(q.z - h.z) < 6: return "home%d" % h.i
 	return ""
-func select(id: String) -> void: var i := Rules.at(id); mark.visible = i >= 0; if i >= 0: mark.position = plots[i].p + Vector3(0, 0.03, -0.5)
+func select(id: String) -> void: var i := Rules.at(id); mark.visible = i >= 0; if i >= 0: mark.transform = CityMap.blocks[i / Rules.PER_LAND].xf * Transform3D(Basis.IDENTITY, plots[i].p + Vector3(0, 0.05, -0.5))
 func person(i: int, pos := Vector2.ZERO) -> void:
 	if npc: npc.queue_free(); npc = null
-	if i >= 0: npc = put("npc_%d" % i, self, null, Vector3(pos.x, 0.06, pos.y), 1.35)
+	if i >= 0: npc = put("npc_%d" % i, green, null, Vector3(pos.x, 0.06, pos.y), 1.35)
 func burst(pos: Vector3, colors: Array, n := 30, power := 5.0) -> void:
 	var p := CPUParticles3D.new(); p.one_shot = true; p.explosiveness = 0.95; p.amount = n; p.lifetime = 1.3; p.direction = Vector3.UP; p.spread = 55; p.initial_velocity_min = power * 0.6; p.initial_velocity_max = power * 1.5; p.gravity = Vector3(0, -14, 0); p.angular_velocity_min = -400; p.angular_velocity_max = 400; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; p.emission_sphere_radius = 1.0
 	var g := Gradient.new(); g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT; g.offsets = range(colors.size()).map(func(i): return float(i) / colors.size()); g.colors = colors.map(func(c): return Color(c)); p.color_initial_ramp = g
@@ -217,11 +232,13 @@ func burst(pos: Vector3, colors: Array, n := 30, power := 5.0) -> void:
 # ---- Einsätze ----
 var home_smoke: CPUParticles3D
 func fire(i: int) -> Vector2:
-	var homes: Array = info.homes.filter(func(h): return h.x < 0 or not harbor); blaze = homes[i % homes.size()] # am Hafen steht rechts kein Haus
-	for k in 8: flames[k].visible = true; flames[k].position = Vector3(blaze.x + [-1.5, 0, 1.5, -1.5, 0, 1.5, -0.8, 0.8][k], 1.3 + (k / 3) * 1.4 if k < 6 else blaze.h + 1, blaze.z + (2.7 if k < 6 else 1.6))
-	home_smoke = _steam(self, Vector3(blaze.x, blaze.h + 1.6, blaze.z + 1.5), true); home_smoke.amount = 20; return Vector2(blaze.x - blaze.q * 3.1, blaze.z + 3.2)
+	var homes := CityMap.homes.filter(func(h): return h.land == i % (open_land + 1)); blaze = homes[(i * 3) % homes.size()].duplicate(); blaze.h = land.home_top(blaze.i) - 1.0; var on := block[blaze.land]
+	for k in 8:
+		flames[k].visible = true; if flames[k].get_parent() != on: flames[k].reparent(on, false)
+		flames[k].position = Vector3(blaze.x + [-1.5, 0, 1.5, -1.5, 0, 1.5, -0.8, 0.8][k], 1.3 + (k / 3) * 1.4 if k < 6 else blaze.h + 1, blaze.z + (3.3 if k < 6 else 1.0))
+	home_smoke = _steam(on, Vector3(blaze.x, blaze.h + 1.6, blaze.z), true); home_smoke.amount = 20; var p := green.to_local(CityMap.out(Vector3(blaze.x - blaze.q * 3.1, 0, blaze.z + 4.9))); return Vector2(p.x, p.z)
 func _before(h) -> Traffic.Edge:
-	for e in traffic.edges: if absf(e.p.x - h.q * 15.4) < 0.1 and roundi(e.d.y) == -int(h.q) and absf(e.p.y + e.d.y * e.L / 2 - (CityMap.FRONT - (h.k + 0.5) * CityMap.PITCH)) < 0.5: return e
+	for e in traffic.edges: if e.way.is_empty() and absf(e.p.x - h.col) < 0.1 and roundi(e.d.y) == -int(h.q) and absf(e.p.y + e.d.y * e.L / 2 - h.mid) < 0.5: return e
 	return null
 func help() -> void: if beat.fireTruck: traffic.send(beat.fireTruck, _before(blaze), true)
 func engine_there() -> bool: var c: Traffic.Car = beat.fireTruck; return c and blaze and c.e == _before(blaze) and not c.curve and absf(c.s - c.e.L / 2) < 1.5
@@ -247,7 +264,7 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 	for b in plots:
 		if not b.g.visible: continue
 		if b.pop < 1: b.pop = minf(1, b.pop + dt * 1.5); var q: float = sin(b.pop * 15) * (1 - b.pop) * 0.3; b.g.scale = Vector3(1 - q * 0.3, maxf(0.01, minf(1, b.pop * 3.2) * (1 + q)), 1 - q * 0.3)
-		if absf(b.p.z - eye.z) > 45:
+		if Vector2(b.o.x - eye.x, b.o.z - eye.z).length() > 42 + 14 * eye.y:
 			if b.plant: b.plant.fx.emitting = false
 			continue
 		var auto: bool = w.auto[b.id]; var run: bool = auto or w.prog[b.id] > 0; if run:
@@ -260,23 +277,25 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 		if "prog" in b.plant: b.plant.prog = w.prog[b.id]
 		b.plant.step(dt, run, auto)
 	if thief and thief.e != chased: chased = thief.e; if beat.police: traffic.send(beat.police, thief.e)
-	for c in gone.duplicate(): if not c.curve and traffic.taken.get(c.e.b) != c and not passes.seen(c.p): gone.erase(c); traffic.remove(c); c.node.queue_free()
+	for c in gone.duplicate(): if not c.curve and traffic.taken.get(c.e.b) != c and not passes.seen(c.pos): gone.erase(c); traffic.remove(c); c.node.queue_free()
 	for i in spots.size():
 		var s := traffic.light(spots[i][0]); if s == spots[i][3]: continue
 		spots[i][3] = s; for k in 3: lamps.set_instance_color(i * 3 + k, [Color(2.4, 0.25, 0.15), Color(2.2, 1.5, 0.1), Color(0.3, 2.4, 0.7)][k] if s == "ryg"[k] else [Color("#4a1512"), Color("#4a3a10"), Color("#0f3d1c")][k])
 	for c in beat.values(): if c: _blink(c.node, c.siren)
 	# Hubschrauber: Rundflug, bei einer Verfolgung über dem Auto, bei Feuer am Haus
-	air += dt * 0.16; var aim := Vector3(thief.p.x + 4, 7, thief.p.y - 4.5) if thief else Vector3(blaze.x - blaze.q * 3, 12, blaze.z - 5) if blaze else Vector3(sin(air) * 25, 11.5, -14 + cos(air * 0.7) * 40)
+	air += dt * 0.16; var aim := Vector3(thief.pos.x + 4, 7, thief.pos.y - 4.5) if thief else CityMap.out(Vector3(blaze.x - blaze.q * 3, 12, blaze.z - 5)) if blaze else Vector3(eye.x + sin(air) * 25, 11.5, eye.z - 4 + cos(air * 0.7) * 30)
 	var h := aim - heli.position; var y := h.y; h.y = 0; if h.length() > 0.05: heli.position += h.normalized() * minf(h.length(), dt * minf(12, 1 + h.length() * 1.4)); if h.length() > 0.6: heli.rotation.y = lerp_angle(heli.rotation.y, atan2(-h.z, h.x), minf(1, dt * 2.5))
 	heli.position.y += y * minf(1, dt * 1.5); rotor.rotation.y = t * 23; _blink(heli, thief != null or not blaze.is_empty())
-	var px := fmod(t + 20, 40) * 8 - 75; plane.visible = px < 85; plane.position = Vector3(px, 13.5 + sin(t) * 0.3, [16, -9, 33, -26][int((t + 20) / 40) % 4]); plane.rotation.x = sin(t * 0.8) * 0.06
+	var px := fmod(t + 20, 40) * 8 - 75; if px < 0 and int((t + 20) / 40) != lap: lap = int((t + 20) / 40); route = Vector2(eye.x, eye.z + [6, -9, 3, -16][lap % 4])
+	plane.visible = px < 85; plane.position = Vector3(route.x + px, 13.5 + sin(t) * 0.3, route.y); plane.rotation.x = sin(t * 0.8) * 0.06
 	for i in 8: if flames[i].visible: flames[i].scale = Vector3(1 + sin(t * 9 + i * 2) * 0.14, 1 + sin(t * 13 + i) * 0.22, 1)
-	traffic.step(minf(dt, 0.1)); haul.step(minf(dt, 0.1), w); passes.step(minf(dt, 0.1), w); for c in traffic.cars: c.node.position = Vector3(c.p.x, 0.05, c.p.y); c.node.rotation.y = c.a
+	traffic.step(minf(dt, 0.1)); haul.step(minf(dt, 0.1), w); passes.step(minf(dt, 0.1), w); for c in traffic.cars: c.node.position = Vector3(c.pos.x, 0.05, c.pos.y); c.node.rotation.y = c.ang
 	park.step(minf(dt, 0.1))
 	for i in 8: var q: Dictionary = walkers[i][1]; var n: Node3D = walkers[i][0]; n.visible = not q.out; n.position = Vector3(q.p.x, 0.06 + (0.0 if q.wait > 0 else absf(sin(t * 7 + i)) * 0.07), q.p.y); n.rotation.y = q.a + PI / 2
 	for i in riders.size(): var q: Dictionary = riders[i][1]; var n: Node3D = riders[i][0]; n.visible = i < w.deco[3] and not q.out; n.position = Vector3(q.p.x, 0.06, q.p.y); n.rotation.y = q.a
-	for i in boats.size(): boats[i].position = Vector3(fmod(t * (0.9 + i * 0.15) + i * 24, 96) - 48, Harbor.SEA + sin(t * 1.2 + i) * 0.12, CityMap.PARK_END + 10 + i * 3.4); boats[i].rotation.z = sin(t + i) * 0.05
+	for i in boats.size(): boats[i].position = Land.sail(t, i); boats[i].rotation.z = sin(t + i) * 0.05
 	for i in 3: var s: Array = info.spots[0][i * 2]; var ry: float = s[3] if s.size() > 3 else 0.0; sitters[i].visible = w.deco[0] > i * 2; sitters[i].position = Vector3(s[0] + sin(ry) * 0.12 + 0.35 * cos(ry), 0.34, s[1] + cos(ry) * 0.12); sitters[i].rotation.y = ry
+	land.step(dt, eye)
 	if harbor: harbor.step(t)
 	if snow: snow.position = Vector3(eye.x, 24, eye.z + 4)
 	if npc: npc.position.y = 0.06 + absf(sin(t * 4)) * 0.18

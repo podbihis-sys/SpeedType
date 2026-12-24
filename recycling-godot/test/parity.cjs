@@ -3,7 +3,7 @@ const { execFileSync } = require('child_process'), fs = require('fs'), path = re
 const godot = process.env.GODOT || 'godot', dir = path.join(__dirname, '..'), out = [], T = 1.7e12; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = (l) => l[Math.floor(rnd() * l.length)];
 // Die Godot-Fassung hat 20 statt 12 Hallen und fünf Grundstücke
 const C = (n) => JSON.parse(fs.readFileSync(path.join(dir, 'game/rules.gd'), 'utf8').match(new RegExp(`const ${n} := (\\[.*?\\])\n`))[1]);
-C('IDS').slice(12).forEach((id, i) => I.HALLS.push({ ...I.HALLS[11], id, cost: C('COST')[12 + i], pay: C('PAY')[12 + i], time: C('TIME')[12 + i] })); I.LANDS.splice(0, 9, ...C('LANDS'));
+C('IDS').slice(12).forEach((id, i) => I.HALLS.push({ ...I.HALLS[11], id, cost: C('COST')[12 + i], pay: C('PAY')[12 + i], time: C('TIME')[12 + i] })); I.LANDS.splice(0, 9, ...C('LANDS')); C('SIDE').slice(I.SIDE.length).forEach((q) => I.SIDE.push([q[0], () => q[1], q[2]])); // Häuser, Glücksrad: gibt es nur in Godot
 const w = I.tidy({ v: 3 }, T); let now = T; const ids = I.HALLS.map((h) => h.id), steps = [];
 for (let i = 0; i < 4000; i++) {
   now += 500; let later = false; const a = pick(['tick', 'tick', 'tick', 'hall', 'hall', 'auto', 'deco', 'truck', 'land', 'night', 'tap', 'claim', 'sides', 'side', 'chest', 'boost', 'enter', 'open', 'gift']); let arg = '', r = 0;

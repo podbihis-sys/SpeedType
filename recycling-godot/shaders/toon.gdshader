@@ -8,6 +8,7 @@ uniform float wall_id = -1.0; // Farbnummer der Hallenwand
 uniform vec3 wall : source_color = vec3(1.0);
 uniform float dirt = 0.0;      // Schmutz auf Fahrzeugen, bis zur Bürste bei dirt_x
 uniform float dirt_x = 0.0;
+uniform vec2 dirt_dir = vec2(1.0, 0.0); // Fahrtrichtung durch die Waschstraße
 global uniform float day_glow;
 varying vec3 wpos;
 varying vec3 wnor;
@@ -33,7 +34,7 @@ void fragment() {
 	} else if (kind == 9) { c *= 0.9 + n * 0.2 + (fine - 0.5) * 0.14; rough = 0.95; spec = 0.1; }
 	if (kind == 0 && up > 0.5) c *= 1.0 + (fine - 0.5) * 0.1 * low + (n - 0.5) * 0.12 * low;
 	if (dirt > 0.0) { // vor der Bürste schlammig, danach blank
-		float mud = dirt * (1.0 - smoothstep(dirt_x - 0.25, dirt_x + 0.25, wpos.x));
+		float mud = dirt * (1.0 - smoothstep(dirt_x - 0.25, dirt_x + 0.25, dot(wpos.xz, dirt_dir)));
 		float spots = 0.62 + 0.38 * smoothstep(0.35, 0.6, texture(noise, vec2(wpos.y, wpos.z) * 0.45).r);
 		c = mix(c, vec3(0.2, 0.115, 0.05) * (0.8 + fine * 0.5), mud * spots * 0.96); rough = mix(0.16, 1.0, mud); spec = mix(0.8, 0.1, mud); glow *= 1.0 - mud; metal *= 1.0 - mud;
 	}

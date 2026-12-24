@@ -20,11 +20,11 @@ var passed := {}
 func setup(c: City) -> void: city = c
 static func fit(m: Mesh, l: float, h: float, w: float) -> float: var a := m.get_aabb().size; return minf(1.12, minf(l / a.x, minf(h / a.y, w / a.z)))
 func _edge(p: Vector3, side: int) -> Traffic.Edge:
-	for e in city.traffic.edges: if absf(e.p.x - p.x - side * 7.7) < 0.1 and e.d.y * side > 0.5 and absf(e.at(e.L / 2).y - p.z + 0.5) < 0.6: return e
+	for e in city.traffic.edges: if e.way.is_empty() and absf(e.p.x - p.x - side * 7.7) < 0.1 and e.d.y * side > 0.5 and absf(e.at(e.L / 2).y - p.z + 0.5) < 0.6: return e
 	return null
 func add(id: String, plant: Node3D, kind: String, into: String, out: String, stay := STAY) -> void:
 	if halls.has(id): halls[id].plant = plant; return
-	var p := city.spot(id); var h := {plant = plant, kind = kind, into = into, out = out, wash = kind == "wash", stay = stay, list = [], ein = _edge(p, -1), aus = _edge(p, 1), p = p}; halls[id] = h
+	var p := CityMap.lot(Rules.at(id)); var turn := CityMap.turn(p.x); var dir := Vector2(cos(turn), -sin(turn)); var h := {dir = dir, wall = CityMap.out2(Vector2(p.x, p.z)).dot(dir) - 0.1, land = CityMap.land(p.x), plant = plant, kind = kind, into = into, out = out, wash = kind == "wash", stay = stay, list = [], ein = _edge(p, -1), aus = _edge(p, 1), p = p}; halls[id] = h
 	for i in (3 if halls.size() < 6 else 2): _new(id, h, i)
 func _new(id: String, h: Dictionary, i: int) -> void:
 	var g := Guest.new(); g.id = id; g.turn = i + Rules.at(id) * 3; g.mat = city._mat(city.world); var solo: bool = h.into in SOLO and h.out in SOLO; var n := Node3D.new(); g.body = city.put("w_truck_%d" % (g.turn % 5), n, g.mat, Vector3.ZERO, Haul.K)
@@ -34,9 +34,9 @@ func _new(id: String, h: Dictionary, i: int) -> void:
 		city.put("w_bed", n, null, Vector3(-0.334, 0.485, 0), Haul.K)
 	_dress(g, h, false); var length := 3.2 if not solo else g.body.mesh.get_aabb().size.x * g.body.scale.x + 0.1; city.blob(n, Vector2(length + 0.5, 1.7), 0.035, 0.5, 0.6)
 	if i < 2: g.c = Traffic.Car.new(); g.c.len = length; g.c.speed = 3.6; g.c.e = h.ein; g.c.off = true; city.traffic.cars.append(g.c); g.state = "in"; g.d = HALF - 0.5 - i * (length + 0.8) # zwei stehen beim Bau schon da
-	else: g.c = city.traffic.add(length, 3.6, h.p.z)
+	else: g.c = city.traffic.add(length, 3.6, h.land)
 	if not g.c: n.free(); return
-	g.c.near = h.p.z; g.c.node = n; city.add_child(n); h.list.append(g)
+	g.c.near = h.land; g.c.node = n; city.add_child(n); h.list.append(g)
 # Aussehen vor und nach der Maschine
 func _dress(g: Guest, h: Dictionary, done: bool) -> void:
 	g.done = done; g.work = 0.0
@@ -51,21 +51,21 @@ func seen(p: Vector2) -> bool:
 	return false
 func _place(g: Guest, h: Dictionary) -> void:
 	var p: Vector3 = h.p; var d := g.d; var c := g.c
-	if d > ARC and d < HALF * 2 - ARC: c.p = Vector2(p.x - 5 + d - ARC, p.z + Z); c.a = 0.0; return
+	if d > ARC and d < HALF * 2 - ARC: c.p = Vector2(p.x - 5 + d - ARC, p.z + Z); c.a = 0.0; Traffic._show(c); return
 	var last := d >= HALF; var u := (d - (HALF * 2 - ARC)) / ARC if last else d / ARC; u = clampf(u, 0, 1); var m := 1 - u; var x := SIDE if last else -SIDE
-	var A := Vector2(5, Z) if last else Vector2(x, Z + R); var C := Vector2(x, Z); var B := Vector2(x, Z + R) if last else Vector2(-5, Z); var v := m * (C - A) + u * (B - C); c.p = Vector2(p.x, p.z) + m * m * A + 2 * m * u * C + u * u * B; c.a = atan2(-v.y, v.x)
+	var A := Vector2(5, Z) if last else Vector2(x, Z + R); var C := Vector2(x, Z); var B := Vector2(x, Z + R) if last else Vector2(-5, Z); var v := m * (C - A) + u * (B - C); c.p = Vector2(p.x, p.z) + m * m * A + 2 * m * u * C + u * u * B; c.a = atan2(-v.y, v.x); Traffic._show(c)
 func step(dt: float, w: Dictionary) -> void:
 	for id in halls:
 		var h: Dictionary = halls[id]; if w.halls[id] <= 0: continue
 		var run: bool = w.auto[id] or w.prog[id] > 0; h.list.sort_custom(func(a, b): return a.d > b.d); var ahead := INF; var here: Guest = null; var waiting: int = h.list.filter(func(g): return (g.state == "in" and g.d < HALF + 2) or g.state == "drive").size()
 		for g in h.list:
-			g.t += dt; var c: Traffic.Car = g.c; if h.wash: g.mat.set_shader_parameter("dirt", g.mud); g.mat.set_shader_parameter("dirt_x", h.p.x - 0.1 if g.state == "in" and g.d < HALF + 4 else 1e6)
+			g.t += dt; var c: Traffic.Car = g.c; if h.wash: g.mat.set_shader_parameter("dirt", g.mud); g.mat.set_shader_parameter("dirt_dir", h.dir); g.mat.set_shader_parameter("dirt_x", h.wall if g.state == "in" and g.d < HALF + 4 else 1e6)
 			if g.state == "roam":
 				if g.done:
 					if h.wash and not g.load: # wird unterwegs langsam wieder schmutzig
 						g.mud = minf(1, g.mud + dt / 14)
 						if g.mud >= 1: g.done = false; g.work = 0.0
-					elif g.t > 6 and (g.t > 50 or not seen(c.p)): _dress(g, h, false) # außer Sicht liefert er ab und lädt neu
+					elif g.t > 6 and (g.t > 50 or not seen(c.pos)): _dress(g, h, false) # außer Sicht liefert er ab und lädt neu
 				elif waiting < 2 and not c.curve and c.e != h.ein and c.next != h.ein: city.traffic.visit(c, h.ein, IN); g.state = "drive"; waiting += 1
 			elif g.state == "drive":
 				if c.e == h.ein and not c.curve and absf(c.s - IN) < 0.15 and ahead > c.len + 0.7: city.traffic.leave(c); c.off = true; g.state = "in"; g.d = 0.0; g.t = 0.0

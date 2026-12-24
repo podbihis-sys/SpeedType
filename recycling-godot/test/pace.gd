@@ -1,21 +1,17 @@
 extends SceneTree
-# Wie lange dauert eine Welt? Kauft immer das, was sich am schnellsten lohnt. Zeiten bei laufendem Betrieb, ohne Werbung und Käufe
+# Spielt nur mit dem grünen Knopf und misst, wann welches Viertel frei wird. Tippt die ersten 2 Stunden mit, danach alle 30 s
 func _init():
-	var w: Dictionary = Rules.tidy({v = 3}, 0.0); var t := 0.0; var seen := {}; var steps := 0
-	while w.halls.h20 == 0 and steps < 60000:
-		steps += 1; var r := maxf(0.6, Rules.rate(w, false)); var best := INF; var what := []
-		for id in Rules.IDS:
-			for kind in ["hall", "mach"]:
-				var p := Rules.price(w, kind, id); if p <= 0: continue
-				var now := Rules.pay(w, id); var o := w.duplicate(); o[{hall = "halls", mach = "mach"}[kind]] = (w.halls if kind == "hall" else w.mach).duplicate()
-				# Hallen bis zur nächsten Verdopplung mitdenken
-				var gain := 0.0; if kind == "hall": o.halls[id] += 1; gain = (Rules.pay(o, id) - now) / Rules.TIME[Rules.at(id)]
-				else: gain = now / Rules.TIME[Rules.at(id)]
-				var back := maxf(0, p - w.coins) / r + p / maxf(gain, 1e-9)
-				if back < best: best = back; what = [kind, id, p]
-		for kind in ["land", "truck"]: var p := Rules.price(w, kind); if p and p < r * 600: what = [kind, "", p]; break
-		for i in 10: var p := Rules.price(w, "deco", str(i)); if p and p < r * 20: what = ["deco", str(i), p]
-		var need := maxf(0, what[2] - w.coins) / r; t += need; w.coins += need * r + Rules.reward(w) * 0.0; w.coins = maxf(w.coins, what[2]); Rules.buy(w, what[0], what[1])
-		if what[0] == "hall" and w.halls[what[1]] == 1 and not seen.has(what[1]): seen[what[1]] = t; print("Halle %d nach %.1f Std." % [Rules.at(what[1]) + 1, t / 3600])
-		if t > 3600.0 * 24 * 60: break
-	print("Schritte ", steps, " Zeit ", snappedf(t / 3600, 0.1), " Std."); quit()
+	for wld in [int(OS.get_environment("RC_WORLD"))]:
+		var w := Rules.tidy({}, 0.0); w.tour = true; w.world = wld; var t := 0.0; var out := []; var n := {}; var idle := 0.0; var last := 0.0
+		while t < 3600 * 40 and not w.medals[wld]:
+			var dt := 1.0 if t < 3600 else 15.0; Rules.tick(w, dt, t * 1000); t += dt
+			if t < 7200 or true:
+				for id in Rules.IDS: if w.halls[id] and not w.auto[id]: Rules.tap(w, id)
+			if int(t) % 3: continue
+			Rules.claim(w)
+			for k in 6:
+				var b := Rules.best(w, false); if b.is_empty() or w.coins < b[2]: break
+				var l: int = w.land; if not Rules.buy(w, b[0], b[1]): break
+				n[b[0]] = n.get(b[0], 0) + 1; idle = maxf(idle, t - last); last = t; if w.land > l: out.append("%d: %.1f h (Miete %d %%)" % [w.land, t / 3600, 100 * Rules.rents(w) / Rules.rate(w)]); print(out[-1])
+		print("Welt ", wld, " ", out, " fertig ", snappedf(t / 3600, 0.1), " h, Käufe ", n, " Münzen ", Rules.fmt(w.coins), " Verdienst ", Rules.fmt(Rules.rate(w)), " will ", Rules.best(w, false), " ", w.halls.values(), " längste Pause min ", roundi(idle / 60), " Ziel ", w.quest)
+	quit()

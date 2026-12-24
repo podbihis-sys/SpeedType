@@ -9,7 +9,8 @@ func _ready() -> void:
 			var few: bool = mode == 1; var one: bool = mode == 2
 			var d := {v = 3, world = world, open = 4, land = 0 if few else 4, coins = 1e6, halls = {}, auto = {}, trucks = 4, name = "Sam", tour = true, deco = [3, 0, 0, 12, 0, 0, 0, 0, 0, 0]}
 			for i in 20: if i < 1 or not few: d.halls[Rules.IDS[i]] = 30; d.auto[Rules.IDS[i]] = true
-			var w := {halls = {}, auto = {}, prog = {}, mach = {}, deco = d.deco, trucks = 4, land = d.land, world = world}
+			var w := {halls = {}, auto = {}, prog = {}, mach = {}, deco = d.deco, homes = [], trucks = 4, land = d.land, world = world}
+			w.homes.resize(20); w.homes.fill(1)
 			for id in Rules.IDS: w.halls[id] = d.halls.get(id, 0); w.auto[id] = true; w.prog[id] = 0.0; w.mach[id] = 0
 			var c := City.new(); add_child(c); c.setup(world, "Sam"); if one: w.trucks = 0
 			c.refresh(w); var hit := 0; var jump := 0.0; var fork := 0.0; var idle := {}; var worst := 0.0; var slow := 0.0; var still := {}; var last := {}
@@ -17,11 +18,11 @@ func _ready() -> void:
 				for i in 20: var id: String = Rules.IDS[i]; w.prog[id] = fmod(w.prog[id] + 0.05 / Rules.TIME[i], 1.0)
 				c.haul.step(0.05, w); c.passes.step(0.05, w); c.traffic.step(0.05); var l := c.traffic.cars
 				for a in l.size():
-					if last.has(l[a]): jump = maxf(jump, last[l[a]].distance_to(l[a].p))
-					last[l[a]] = l[a].p
+					if last.has(l[a]): jump = maxf(jump, last[l[a]].distance_to(l[a].pos))
+					last[l[a]] = l[a].pos
 					for b in a:
-						if l[a].p.distance_to(l[b].p) > 4.2: continue
-						var ends := func(o): return [-1, 0, 1].map(func(k): return o.p + Vector2(cos(o.a), -sin(o.a)) * k * (o.len / 2 - 0.45))
+						if l[a].pos.distance_to(l[b].pos) > 4.2: continue
+						var ends := func(o): return [-1, 0, 1].map(func(k): return o.pos + Vector2(cos(o.ang), -sin(o.ang)) * k * (o.len / 2 - 0.45))
 						var touch := false; for p in ends.call(l[a]): for q in ends.call(l[b]): if p.distance_to(q) < 0.8: touch = true
 						hit += int(touch)
 						if touch and not last.has([l[a], l[b]]): last[[l[a], l[b]]] = 1; print("  Berührung ", snappedf(f * 0.05, 0.1), " ", _who(c, l[a]), " / ", _who(c, l[b]))

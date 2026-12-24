@@ -225,7 +225,7 @@
     return `${(Math.floor(v * 100) / 100).toLocaleString('de-DE', { maximumFractionDigits: v < 10 ? 2 : v < 100 ? 1 : 0 })} ${u[1]}`;
   }
 
-  const api = { HALLS, LANDS, PER_LAND, MILES, LOOKS, TRUCKS, DECO, DECO_LOOKS, DECO_MAX, QUESTS, at, landOf, look, decoLook, nextMile, cost, most, decoBonus, mult, boosted, pay, rate, tap, tick, offline, offlineHours, price, buy, canBoost, boost, quest, reward, claim, due, questText, tidy, cleanName, fmt, WORLDS, MEDAL, hallName, finished, enter, decoStep, SIDE, sides, sideHave, sideText, sidePay, sideClaim, chestReady, chestPay, chestOpen, tally, doable };
+  const api = { HALLS,  SIDE, LANDS, PER_LAND, MILES, LOOKS, TRUCKS, DECO, DECO_LOOKS, DECO_MAX, QUESTS, at, landOf, look, decoLook, nextMile, cost, most, decoBonus, mult, boosted, pay, rate, tap, tick, offline, offlineHours, price, buy, canBoost, boost, quest, reward, claim, due, questText, tidy, cleanName, fmt, WORLDS, MEDAL, hallName, finished, enter, decoStep, SIDE, sides, sideHave, sideText, sidePay, sideClaim, chestReady, chestPay, chestOpen, tally, doable };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Idle = api;
 })(typeof window !== 'undefined' ? window : globalThis);

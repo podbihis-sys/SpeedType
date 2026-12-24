@@ -62,7 +62,7 @@ func step(dt: float, run: bool, auto: bool) -> void:
 		# x läuft von -7,4 bis 7,4; jedes Teil wird genau in der Mitte ausgetauscht
 		var done := x >= 0.0 or (stops and x > -0.02 and hold > 0.72); _show(q, slot, done and into != out); var size := clampf((END - absf(x)) * 2.2, 0, 1); q[0].visible = size > 0.01; q[0].scale = Vector3.ONE * maxf(size, 0.01); q[0].position = Vector3(x, top, 0)
 		if kind == "crane": q[0].position.y += 1.15 * (1 - smoothstep(1.2, 2.6, absf(x)))
-	if mud: mud.set_shader_parameter("dirt_x", global_position.x - 0.1)
+	if mud: var g := global_transform; var d := Vector2(g.basis.x.x, g.basis.x.z).normalized(); mud.set_shader_parameter("dirt_dir", d); mud.set_shader_parameter("dirt_x", Vector2(g.origin.x, g.origin.z).dot(d) - 0.1)
 	if belt: belt.set_shader_parameter("shift", fmod(x0 * 20 / 11.7, 1.0))
 	fx.emitting = run and rest > 0.4
 	for o in moving.get("brush", []): if run: o.rotation.y += dt * (9 if o.position.z < 0 else -9)
