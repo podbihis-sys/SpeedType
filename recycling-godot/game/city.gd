@@ -74,7 +74,7 @@ func setup(w: int, player: String) -> void:
 		var p := CityMap.lot(i); var g := Node3D.new(); add_child(g); g.position = p
 		var pads := []
 		for k in 2:
-			var c: Color = preload("res://models/palette.png").get_image().get_pixel(int(info.pads[w][k]), 5); var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = 0.95; m.albedo_texture = preload("res://models/grain.png"); m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3.ONE * 0.12
+			var c: Color = preload("res://models/palette.png").get_image().get_pixel(int(info.pads[w][k]), 5); var m := ShaderMaterial.new(); m.shader = preload("res://shaders/pad.gdshader"); m.set_shader_parameter("color", c); m.set_shader_parameter("grain", preload("res://models/grain.png"))
 			pads.append(_plane(CityMap.LOT.x - 0.7, CityMap.LOT.y - 0.7, m, p + Vector3(0, 0.045, -0.5)))
 		plots.append({id = Rules.IDS[i], p = p, g = g, pads = pads, empty = put("empty", self, null, p), wild = put("wild_0", self, null, p, 1.0, i * PI), n = -1, pop = 1.0, h = 1.6, phase = randf(), items = [], bots = [], belt = null, plant = null, extras = [], m = 0})
 	for i in 10: deco.append({i = i, list = [], key = "", n = 0, pop = 1.0, spin = []})

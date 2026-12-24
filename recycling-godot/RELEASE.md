@@ -15,10 +15,11 @@ Stand: Dezember 2026.
 ## Muss vor dem Play Store passieren
 
 - [ ] Entwicklerkonto anlegen. Neue private Konten brauchen einen geschlossenen Test mit mindestens 12 Testern über 14 Tage am Stück ([Google](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)).
-- [ ] Auf eine neuere Godot-Version umsteigen. Neue Apps müssen seit 31. August 2026 auf Android 16 (API 36) zielen ([Google](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)), Godot 4.4.1 liefert API 34. Dabei auch die 16-KB-Speicherseiten prüfen ([Android](https://developer.android.com/guide/practices/page-sizes?hl=en)).
+- [x] Godot 4.8: Die Testdatei zielt auf Android 16 (API 36), wie es Google seit 31. August 2026 für neue Apps verlangt ([Google](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)), und passt zu 16-KB-Speicherseiten.
+- [ ] Für den Store eine AAB-Datei bauen (die Testdatei ist eine APK). Dafür den Gradle-Weg in Godot einrichten, den auch Werbung und Käufe brauchen.
 - [ ] Echte Werbung (zum Beispiel AdMob) samt Einwilligungsabfrage für die EU einbauen.
 - [ ] Echte Käufe über den Store einbauen, danach `TEST_SHOP` in `game/stats.gd` abschalten.
-- [ ] Datenschutzerklärung und Impressum, Angaben zur Datensicherheit, Altersfreigabe.
+- [ ] Datenschutzerklärung und Impressum (auch erwähnen: die App fragt alle paar Sekunden eine leere Google-Seite ab, um Internet zu erkennen, siehe `game/net.gd`), Angaben zur Datensicherheit, Altersfreigabe.
 - [ ] Eigener Upload-Schlüssel. Die Testdatei ist nur mit einem Testschlüssel signiert.
 - [ ] Name prüfen (Marken, gleiche Namen im Store), Bilder und Text für die Store-Seite.
 - [ ] Auf echten Handys testen, auch auf einem günstigen: Bildrate, Akku, Ton.

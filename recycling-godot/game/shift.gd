@@ -73,7 +73,7 @@ func pause() -> void:
 func _end() -> void:
 	mode = "end"; var won := s.status == "won"; _card("Geschafft!" if won else "Zu viel danebengegangen", "Du bekommst %s Münzen." % Rules.fmt(prize))
 	if won: var r := Kit.row(6); r.alignment = BoxContainer.ALIGNMENT_CENTER; H.box.add_child(r); H.box.move_child(r, 1); for i in 3: r.add_child(Kit.icon("star", 46, Color("#ffb21e") if i < s.stars() else Color("#e4d3ac")))
-	if not doubled: _button("Verdoppeln (Werbung)", Kit.VIOLET, func(): m.ad("noch einmal %s Münzen" % Rules.fmt(prize), "Schicht verdoppeln", _double))
+	if not doubled and m.net.on: _button("Verdoppeln (Werbung)", Kit.VIOLET, func(): m.ad("noch einmal %s Münzen" % Rules.fmt(prize), "Schicht verdoppeln", _double))
 	if won and level < 19 and unlocked(level + 1): _button("Nächste Schicht", Kit.RED, func(): level += 1; _menu())
 	else: _button("Noch einmal", Kit.RED, play)
 	_button("Zurück zur Stadt", Color("#f3dcae"), stop, Kit.INK)

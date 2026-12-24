@@ -1,10 +1,10 @@
 # Recycling-Chaos (Godot)
 
-Godot-4.4-Fassung des Spiels aus `../recycling-chaos` (Browser-Fassung mit Three.js). Grundlage für App Store und Play Store.
+Godot-4.8-Fassung des Spiels aus `../recycling-chaos` (Browser-Fassung mit Three.js). Grundlage für App Store und Play Store.
 
 - `game/rules.gd` Spielregeln, `map.gd` Karte, `traffic.gd` Verkehr, `walkers.gd` Leute im Park
 - `game/city.gd` sichtbare Welt, `main.gd` Ablauf und Bedienung, `kit.gd` Bausteine der Bedienung, `sfx.gd` Töne
-- `game/plants.gd`, `plant.gd` Hallen und Maschinen der fünf Welten, `sort.gd`, `shift.gd` Sonderschicht, `stats.gd` Zählung
+- `game/plants.gd`, `plant.gd` Hallen und Maschinen der fünf Welten, `sort.gd`, `shift.gd` Sonderschicht, `stats.gd` Zählung, `net.gd` Internet ja oder nein
 - `admin/` Datenbank und Seite für die Auswertung, `RELEASE.md` was zum Veröffentlichen fehlt
 - `shaders/` ein gemeinsames Material für alle Modelle, Kontaktschatten, Förderband
 - `models/` fertige Netze, erzeugt aus der Browser-Fassung
@@ -20,6 +20,7 @@ godot --headless --path . -s res://test/town.gd        # Verkehr und Wege: keine
 godot --path . --rendering-method gl_compatibility --resolution 390x844 -s res://test/play.gd   # spielt alle Abläufe durch
 RC_OUT=/tmp RC_SHOTS="a,0,0,1," godot --path . res://test/shots.tscn   # Bilder: Name,x,z,Zoom,Fenster
 web/build.sh                                           # Browser-Fassung nach web/dist
+node test/web.cjs                                      # Browser-Fassung prüfen: Ladezähler, Namenseingabe, Speichern
 ```
 
 Modelle neu erzeugen: `node tools/export_models.cjs`, danach `godot --headless --path . -s res://tools/build_models.gd`.
@@ -28,4 +29,5 @@ Modelle neu erzeugen: `node tools/export_models.cjs`, danach `godot --headless -
 
 Drin: fünf Welten mit je 20 Hallen und eigenen Themen, Automaten, Maschinen, Park, Verkehr mit Ampeln, Ziele, Nebenaufgaben, Truhe, Investoren und Einsätze, Einführung, Sonderschicht mit 20 Leveln, Shop, Auswertung.
 Fehlt noch: echte Werbung und echte Käufe, beides ist im Spiel als Test gekennzeichnet. Siehe `RELEASE.md`.
+Ohne Internet läuft das Spiel weiter, aber ohne Werbung, Investoren, Besucher, Extra-Münzen und Shop.
 Der Spielstand der Browser-Fassung wird nicht übernommen.

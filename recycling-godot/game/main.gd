@@ -15,6 +15,7 @@ var cam := Camera3D.new()
 var sfx := Sfx.new()
 var stats := Stats.new()
 var shift := Shift.new(self)
+var net := Net.new()
 var offer := [] # offenes Angebot: [ad oder buy, Bezeichnung, Preis]
 var ui := Control.new()
 var tag_layer := Control.new()
@@ -37,6 +38,7 @@ var visit := {}
 var wait := 40.0
 var tour := -1
 var naming := false
+var web_name = JavaScriptBridge.get_interface("rcName") if OS.has_feature("web") else null
 var side_key := ""
 var ad_left := -1.0
 var ad_done := Callable()
@@ -49,10 +51,11 @@ func _ready() -> void:
 	if OS.has_environment("RC_SAVE"): d = JSON.parse_string(OS.get_environment("RC_SAVE"))
 	w = Rules.tidy(d, now()); away = Rules.offline(w, now()); w.coins += away; w.earned += away; if away < 1 or now() - w.since < 60000: away = 0.0
 	w.since = now()
-	add_child(cam); cam.fov = 46; cam.near = 2; cam.far = 320; cam.make_current(); add_child(stats); stats.setup("" if test else "user://stats.json"); stats.event("start", "", w); add_child(sfx); sfx.on = not w.mute
+	add_child(cam); cam.fov = 46; cam.near = 2; cam.far = 320; cam.make_current(); add_child(net); net.changed.connect(_net_changed); add_child(stats); stats.setup("" if test else "user://stats.json"); stats.event("start", "", w); add_child(sfx); sfx.on = not w.mute
 	var layer := CanvasLayer.new(); add_child(layer)
 	for c in [tag_layer, notes, ui]: c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; layer.add_child(c)
 	add_child(shift); _build_ui(); _load_city(); home()
+	if test: net.fixed = true; net.put(true)
 	_pose(1000)
 	if not w.name: _ask_name()
 	elif not w.tour: _tour(0)
@@ -259,7 +262,7 @@ static func left(ms: float) -> String: var m := ceili(ms / 60000); return "%d St
 func _top() -> void:
 	var tm := now(); var on := Rules.boosted(w, tm); var q := Rules.quest(w); var have := mini(q[3], Rules.have(w, q)); var done: bool = have >= q[3]; var r := Rules.rate(w) * (2 if on else 1)
 	N.cash.text = Rules.fmt(w.coins); N.rate.text = "%s pro Sekunde" % (Rules.fmt(r) if r >= 10 or r == 0 else ("%.1f" % r).replace(".", ",")); Kit.paint(N.quest, Color("#58d06f") if done else Kit.PAPER, Kit.INK); N.qt.text = "Hol dir %s Münzen!" % Rules.fmt(Rules.due(w)) if done else Rules.quest_text(w, q); N.qn.text = "%d/%d" % [have, q[3]] if q[3] > 1 and not done else ""; N.qb.value = float(have) / q[3]
-	N.b2.text = left(w.boost - tm).replace(" Std. ", " h ").replace(" Min.", " min") if on else "Werbung"; Kit.paint(N.boost, Color("#c98500") if on else Kit.VIOLET); N.boost.disabled = not Rules.can_boost(w, tm)
+	N.b2.text = left(w.boost - tm).replace(" Std. ", " h ").replace(" Min.", " min") if on else "Offline" if net.known and not net.on else "Werbung"; Kit.paint(N.boost, Color("#c98500") if on else Kit.VIOLET); N.boost.disabled = not net.on or not Rules.can_boost(w, tm)
 	N.shift_dot.visible = w.shifts == 0 and w.quest >= 7; N.side_dot.visible = Rules.chest_ready(w) or Rules.sides(w, tm).any(func(s): return not s.got and Rules.side_have(w, s) >= s.need); var p := Rules.price(w, "world", str(w.open + 1)) if w.open < 4 else 0.0; N.world_dot.visible = p > 0 and p <= w.coins; N.team_dot.visible = Rules.IDS.any(func(id): var a := Rules.price(w, "auto", id); return a > 0 and a <= w.coins)
 func _claim() -> void:
 	act("Ziel"); var r := Rules.claim(w); if r: store(); sfx.fx("cash"); city.burst(here(3), GOLD, 50, 8); note("+" + Rules.fmt(r), here(), true); _top(); return
@@ -289,12 +292,12 @@ func open(name_: String) -> void:
 	N.sn.text = {side = "Nebenaufgaben", world = "Welten", team = "Automaten und Maschinen", shop = "Münz-Shop", stats = "Auswertung"}.get(name_, "")
 	match name_:
 		"side":
-			var list := Rules.sides(w, now()); side_key = _side_key(); _hint("Schaffe alle drei, dann öffnest du die Truhe. Mit Werbung geht es schneller, ohne geht es auch.")
-			for i in list.size(): var q: Dictionary = list[i]; var h := Rules.side_have(w, q); var ready: bool = h >= q.need; var film: bool = Rules.SIDE[q.k][0] == "ad"; _row("#b9ad93" if q.got else "#1b9e45" if ready else "#ff8f1c", Rules.side_text(q), "%s von %s · Belohnung %s" % [Rules.fmt(h), Rules.fmt(q.need), Rules.fmt(Rules.side_pay(w))], null if q.got else "Abholen" if ready else "Ansehen" if film else "Werbung:\nfertig", _side.bind(i), "Erledigt")
-			_head("Truhe"); _row("#ffc21a", Rules.fmt(Rules.chest_pay(w)) + " Münzen", "Schon geöffnet" if w.side.chest else "%d von 3 Aufgaben geschafft" % list.filter(func(q): return q.got).size(), "Werbung:\nöffnen" if Rules.chest_ready(w) else null, func(): ad("die Truhe mit %s Münzen" % Rules.fmt(Rules.chest_pay(w)), "Truhe", func(): if Rules.chest_open(w, now()): store(); sfx.fx("won"); city.burst(here(3), PARTY, 90, 9)
-			; _top(); open("side")), "Leer" if w.side.chest else "Zu")
-			if w.side.chest: _row("#2f86ea", "Neue Aufgaben", "Kommen von selbst in " + left(maxf(0, w.side.next - now())), "Werbung:\nsofort", func(): ad("drei neue Nebenaufgaben", "Neue Aufgaben", func(): if w.side.chest: w.side.next = 1.0
-			; Rules.sides(w, now()); store(); _top(); open("side")))
+			var list := Rules.sides(w, now()); side_key = _side_key(); _hint("Schaffe alle drei, dann öffnest du die Truhe. Mit Werbung geht es schneller, ohne geht es auch." if net.on else "Du bist offline. Truhe und Werbung gibt es wieder, sobald du Internet hast.")
+			for i in list.size(): var q: Dictionary = list[i]; var h := Rules.side_have(w, q); var ready: bool = h >= q.need; var film: bool = Rules.SIDE[q.k][0] == "ad"; _row("#b9ad93" if q.got else "#1b9e45" if ready else "#ff8f1c", Rules.side_text(q), "%s von %s · Belohnung %s" % [Rules.fmt(h), Rules.fmt(q.need), Rules.fmt(Rules.side_pay(w))], null if q.got or not (ready or net.on) else "Abholen" if ready else "Ansehen" if film else "Werbung:\nfertig", _side.bind(i), "Erledigt" if q.got else "Offline")
+			_head("Truhe"); _row("#ffc21a", Rules.fmt(Rules.chest_pay(w)) + " Münzen", "Schon geöffnet" if w.side.chest else "%d von 3 Aufgaben geschafft" % list.filter(func(q): return q.got).size(), "Werbung:\nöffnen" if Rules.chest_ready(w) and net.on else null, func(): ad("die Truhe mit %s Münzen" % Rules.fmt(Rules.chest_pay(w)), "Truhe", func(): if Rules.chest_open(w, now()): store(); sfx.fx("won"); city.burst(here(3), PARTY, 90, 9)
+			; _top(); open("side")), "Leer" if w.side.chest else "Offline" if Rules.chest_ready(w) else "Zu")
+			if w.side.chest: _row("#2f86ea", "Neue Aufgaben", "Kommen von selbst in " + left(maxf(0, w.side.next - now())), "Werbung:\nsofort" if net.on else null, func(): ad("drei neue Nebenaufgaben", "Neue Aufgaben", func(): if w.side.chest: w.side.next = 1.0
+			; Rules.sides(w, now()); store(); _top(); open("side")), "Offline")
 		"world":
 			_hint("Jede Welt hat eigene Münzen und Hallen. Automaten verdienen auch dort weiter, wo du gerade nicht bist.")
 			for i in 5: var q: Dictionary = Rules.WORLDS[i]; var o = w if i == w.world else w.worlds[i]; var n := Rules.IDS.filter(func(id): return o.halls[id] > 0).size() if o else 1; _row(PLANETS[i], q.name + ("  ·  Pokal" if w.medals[i] else ""), "%d von 20 Hallen. %s" % [n, q.perk] if i <= w.open else q.perk, null if i == w.world else "Hinreisen" if i <= w.open else q.cost if i == w.open + 1 else null, func(): if i <= w.open or Rules.buy(w, "world", str(i)): travel(i)
@@ -321,18 +324,22 @@ func open(name_: String) -> void:
 			for e in last.slice(0, 8): var c := Time.get_datetime_dict_from_unix_time(int(e.at) + Time.get_time_zone_from_system().bias * 60); _fact(e.detail, "%02d.%02d. um %02d:%02d Uhr, nach %d Spielminuten" % [c.day, c.month, c.hour, c.minute, int(e.minute)], "Werbung" if e.name == "ad_done" else ("%.2f €" % e.value).replace(".", ","))
 			_head("Am meisten getippt"); for q in stats.top("tap").slice(0, 15): _fact(q[0], "", q[1])
 			_row("#e9442c", "Zählung löschen", "Beginnt wieder bei null", "Löschen", func(): stats.clear(); open("stats"))
+		"shop" when not net.on: _hint("Du bist offline. Der Shop und Gratis-Münzen öffnen wieder, sobald du Internet hast. Dein Betrieb läuft ganz normal weiter.")
 		"shop":
 			var hold: float = w.free + Rules.HOUR / 2 - now(); var free := maxf(100, Rules.rate(w) * 600); _hint("Testbetrieb: Käufe sind hier kostenlos, es wird nichts abgebucht."); _head("Gratis"); _row("#23b567", Rules.fmt(free) + " Münzen", "Für ein kurzes Werbevideo", null if hold > 0 else "Ansehen", func(): ad(Rules.fmt(free) + " Münzen gratis", "Gratis-Münzen", func(): w.free = now(); give(free); open("shop")), left(hold)); _head("Münzen kaufen")
 			var sum := maxf(1e4, Rules.rate(w) * 4 * 3600); if not w.starter: _row("#ff4f86", "Starterpaket", "%s Münzen und 2 Stunden doppelt, nur einmal" % Rules.fmt(sum), "2,99 €", func(): _test_buy("das Starterpaket", "2,99 €", func(): if not w.starter: w.starter = true; w.boost = maxf(now(), w.boost) + 2 * Rules.HOUR; give(sum)))
 			for p in PACKS: _row("#ffc21a", p[0], Rules.fmt(_pack(p)) + " Münzen", p[1], func(): _test_buy("„%s“" % p[0], p[1], func(): give(_pack(p))))
 			_head("Extra"); _row("#e9442c", "Werbefrei", "Belohnungen sofort, ohne Video", null if w.noads else "3,99 €", func(): _test_buy("„Werbefrei“", "3,99 €", func(): w.noads = true; store()), "Aktiv")
 func _test_buy(what: String, cost: String, done: Callable) -> void:
+	if not net.on: offline(); return
 	var name_ := what.trim_prefix("das ").replace("„", "").replace("“", ""); var euro := float(cost.replace(",", ".")); stats.event("buy_offer", name_, w, euro)
 	ask("Testkauf", "Im App Store kostet %s später %s. Hier bekommst du es kostenlos zum Ausprobieren." % [what, cost], "Kostenlos testen", func(): done.call(); open("shop")); offer = ["buy", name_, euro]
 func _side_key() -> String: return str(w.side.list.map(func(q): return [q.k, q.got, Rules.side_have(w, q) >= q.need]), w.side.chest)
 func _side(i: int) -> void:
 	var q: Dictionary = w.side.list[i]; var n := Rules.side_claim(w, i); var film: bool = Rules.SIDE[q.k][0] == "ad"
-	if n: store(); sfx.fx("cash"); _top(); open("side"); ask("Geschafft!", "Du bekommst %s Münzen. Mit einem Werbevideo bekommst du das Fünffache." % Rules.fmt(n), "Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", "Mal 5 Aufgabe", func(): give(n * 4); open("side")), "Reicht mir"); return
+	if n: store(); sfx.fx("cash"); _top(); open("side"); if n and not net.on: ask("Geschafft!", "Du bekommst %s Münzen." % Rules.fmt(n), "Danke", Callable(), "")
+	elif n: ask("Geschafft!", "Du bekommst %s Münzen. Mit einem Werbevideo bekommst du das Fünffache." % Rules.fmt(n), "Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", "Mal 5 Aufgabe", func(): give(n * 4); open("side")), "Reicht mir")
+	if n: return
 	ad("ein Schritt für deine Nebenaufgabe" if film else "Aufgabe geschafft: " + Rules.side_text(q), "Nebenaufgabe", _side_done.bind(q, film))
 func _side_done(q: Dictionary, film: bool) -> void:
 	if not film: q.skip = true
@@ -340,7 +347,12 @@ func _side_done(q: Dictionary, film: bool) -> void:
 
 # ---- Rückfrage und Werbeplatz ----
 func ask(t: String, text: String, yes: String, done: Callable, no := "Abbrechen") -> void: N.bn.text = t; N.bt.text = text; N.yes.text = yes; N.yes.disabled = false; N.no.text = no; N.no.visible = no != ""; N.name.visible = naming; N.box.visible = true; ad_done = done; ad_left = -1.0; offer = []
+func offline() -> void: ask("Du bist offline", "Werbung, Investoren, Extra-Münzen und Shop brauchen Internet. Dein Betrieb läuft ganz normal weiter.", "Alles klar", Callable(), "")
+func _net_changed() -> void: # Verbindung weg oder wieder da: offene Menüs neu zeichnen, wartende Besucher gehen
+	_top(); if sheet in ["side", "shop"]: open(sheet)
+	if not net.on and visit and not visit.run and not visit.done: visit.done = false; leave()
 func ad(what: String, place: String, done: Callable) -> void:
+	if not net.on: offline(); return
 	var all := func(): Rules.tally(w, "ad"); done.call()
 	if w.noads: stats.event("ad_free", place, w); all.call(); return
 	stats.event("ad_offer", place, w)
@@ -350,7 +362,7 @@ func _offer(end: String) -> void: if offer: stats.event("%s_%s" % [offer[0], end
 func act(what: String) -> void: stats.event("tap", what, w)
 func _yes() -> void: _offer("done"); var f := ad_done; _close_box(); if f.is_valid(): f.call()
 func _ask_name() -> void:
-	naming = true; N.name.text = w.name; ask("Wie heißt du?", "Dein Name steht am Parktor und auf dem Flugzeug.", "Los geht's", func(): naming = false; w.name = Rules.clean_name(N.name.text); store(); city.set_player(w.name); if not w.tour: _tour(0)
+	naming = true; N.name.text = w.name; ask("Wie heißt du?", "Dein Name steht am Parktor und auf dem Flugzeug.", "Los geht's", func(): _web_done(); naming = false; w.name = Rules.clean_name(N.name.text); store(); city.set_player(w.name); if not w.tour: _tour(0)
 	, ""); N.yes.disabled = w.name == ""
 
 # ---- Einführung ----
@@ -359,6 +371,11 @@ func _tour(i: int) -> void:
 	var q: Array = TOUR[i]; pick(""); if q[1]: focus(q[1], 0.8)
 	else: home()
 	N.tn.text = "Mia"; N.tt.text = q[0] % w.name if q[0].contains("%s") else q[0]; _options([["Weiter" if i < TOUR.size() - 1 else "Spielen", func(): sfx.fx("tap"); _tour(i + 1), true]] + ([["Überspringen", func(): _tour(99), false]] if i == 0 else [])); N.tools.visible = true
+func _web_name() -> void: # Browser: echtes Eingabefeld der Seite über das gemalte legen, sonst öffnet sich keine Tastatur
+	if not web_name: return
+	var r: Rect2 = N.name.get_global_rect(); var v := view(); N.name.focus_mode = Control.FOCUS_NONE; web_name.show(r.position.x / v.x, r.position.y / v.y, r.size.x / v.x, r.size.y / v.y, N.name.text); N.name.text = str(web_name.value)
+	if web_name.done: web_name.done = false; if Rules.clean_name(N.name.text): _yes()
+func _web_done() -> void: if web_name: N.name.text = str(web_name.value); web_name.hide()
 func _consent() -> void: if stats.ask_needed(): ask("Hilfst du mit?", "Dürfen wir zählen, welche Knöpfe, Käufe und Werbeplätze genutzt werden? Dein Name wird nicht gesendet. Du kannst das jederzeit unter Technik ändern.", "Ja, gern", func(): stats.allow(true), "Nein"); N.no.pressed.connect(func(): if stats.d.ok == 0: stats.allow(false), CONNECT_ONE_SHOT)
 func _options(l: Array) -> void:
 	for c in N.tb.get_children(): N.tb.remove_child(c); c.queue_free()
@@ -397,7 +414,7 @@ func meet() -> void:
 			var l := []; for i in 4: l.append([BINS[i], _answer.bind(i), false])
 			say("%sWohin gehört das? %s. Belohnung: %s Münzen." % [hi, visit.q[0], Rules.fmt(_prize())], l)
 		_: say("%s%s Belohnung: %s Münzen." % [hi, {clean = "Im Park liegt Müll! Sammelst du die 8 Teile in 45 Sekunden ein?", fire = "Im Wohnhaus brennt es! Tippe auf die Flammen und hilf uns löschen.", chase = "Ein Müllsünder flieht! Tippe 5-mal auf sein Auto, dann stoppen wir ihn.", grow = "Schaffst du 5 neue Hallen-Stufen in 2 Minuten?"}[visit.kind], Rules.fmt(_prize())], [["Ja, gern!", _begin, true], no])
-func _more(n: float, bye: String) -> Array: return [["Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", "Mal 5 Besucher", func(): if visit.get("done", false) and not visit.more: visit.more = true; give(n * 4); say("Noch einmal %s Münzen für dich. Danke, %s!" % [Rules.fmt(n * 4), w.name], [["Tschüss!", leave, true]])
+func _more(n: float, bye: String) -> Array: return [[bye, leave, true]] if not net.on else [["Mal 5 (Werbung)", func(): ad(Rules.fmt(n * 4) + " Münzen zusätzlich", "Mal 5 Besucher", func(): if visit.get("done", false) and not visit.more: visit.more = true; give(n * 4); say("Noch einmal %s Münzen für dich. Danke, %s!" % [Rules.fmt(n * 4), w.name], [["Tschüss!", leave, true]])
 ), true], [bye, leave, false]]
 func _answer(i: int) -> void:
 	if visit.done: return
@@ -418,7 +435,7 @@ func _hit() -> void: if visit.get("run", false) and city.thief and city.t - hit_
 var spray := 0.0
 func _step_visit(dt: float) -> void:
 	if blocked(): return
-	if visit.is_empty(): wait -= dt; if wait <= 0 and w.tour: come()
+	if visit.is_empty(): wait -= dt; if wait <= 0 and w.tour and net.on: come()
 	if visit.is_empty() or N.talk.visible: return
 	visit.left -= dt; if not visit.run: if visit.left <= 0: leave()
 	if not visit.get("run", false): return
@@ -455,9 +472,9 @@ func _process(dt: float) -> void:
 	var target: Control = N.get(TOUR[tour][2]) if tour >= 0 and TOUR[tour][2] else null; N.ring.visible = target != null; if target: var r := target.get_global_rect().grow(5 + sin(city.t * 5) * 2); N.ring.position = r.position; N.ring.size = r.size
 	slow += dt; saved += dt; if saved > 8: saved = 0; store()
 	if slow < 0.25: return
-	if naming: N.yes.disabled = Rules.clean_name(N.name.text) == "" # Handy-Tastaturen melden Änderungen nicht
+	if naming: _web_name(); N.yes.disabled = Rules.clean_name(N.name.text) == "" # Handy-Tastaturen melden Änderungen nicht
 	slow = 0; _top(); _panel(); if not shift.on: _write_tags()
 	if sheet == "side" and not N.box.visible and side_key != _side_key(): open("side")
 	if not blocked() and not N.talk.visible:
 		if w.party: _finale()
-		elif away: var n := away; away = 0; ask("Willkommen zurück, %s!" % w.name, "%s: %s Münzen sind ohne dich dazugekommen." % [Rules.WORLDS[w.world].name, Rules.fmt(n)], "Verdoppeln (Werbung)", func(): ad("noch einmal %s Münzen" % Rules.fmt(n), "Willkommen zurück", func(): give(n)), "Danke")
+		elif away and net.known: var n := away; away = 0; ask("Willkommen zurück, %s!" % w.name, "%s: %s Münzen sind ohne dich dazugekommen." % [Rules.WORLDS[w.world].name, Rules.fmt(n)], "Verdoppeln (Werbung)" if net.on else "Danke", (func(): ad("noch einmal %s Münzen" % Rules.fmt(n), "Willkommen zurück", func(): give(n))) if net.on else Callable(), "Danke" if net.on else "")

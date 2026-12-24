@@ -66,6 +66,12 @@ func run() -> void:
 			else: for o in (m.city.flames if q[1] == "fire" else m.city.waste): m._collect(o)
 			await wait(0.15)
 		ok("  Belohnung", m.w.coins > c and m.visit.get("done", false)); m.meet(); m._talk(false); ok("  danach weg", m.visit.is_empty() and m.wait > 100)
+	# Ohne Internet: Spiel läuft, aber keine Werbung, Investoren, Extra-Münzen, kein Shop
+	m.leave(); m.pick(""); m.open(""); m.w.jobs = 0; m.come(); m.net.put(false); await wait(0.1); ok("offline: Investor geht", m.visit.is_empty()); m.wait = 0.0; await wait(0.3); ok("offline: keiner kommt", m.visit.is_empty() and not m.N.visit.visible)
+	c = m.w.coins; m.w.boost = 0.0; m._top(); ok("offline: Verdoppler gesperrt", m.N.boost.disabled and m.N.b2.text == "Offline"); var am: int = m.stats.amount("ad_offer"); m.ad("x", "x", func(): m.give(1e20)); ok("offline: keine Werbung", m.stats.amount("ad_offer") == am and m.N.bn.text == "Du bist offline"); press("Alles klar")
+	m.open("shop"); ok("offline: Shop zu", m.N.list.get_child_count() == 1); m.open("side"); m.w.side.list[0].got = false; m.w.side.list[0].skip = true; m.open("side"); press("Abholen"); ok("offline: Aufgabe ohne Mal 5", m.N.yes.text == "Danke" and not m.N.no.visible); press("Danke")
+	m.open(""); m.w.auto.sort = true; m.w.halls.sort = maxi(1, m.w.halls.sort); c = m.w.coins; await wait(2.5); ok("offline: Stadt verdient weiter", m.w.coins > c); m.away = 500.0; await wait(0.5); ok("offline: Rückkehr ohne Verdoppeln", m.N.box.visible and m.N.yes.text == "Danke" and not m.N.no.visible); press("Danke")
+	m.open("shop"); m.net.put(true); ok("wieder online: Shop offen", m.N.list.get_child_count() > 5); m.open("")
 	# Zählung für die Auswertung
 	var s = m.stats; ok("Werbung gezählt", s.amount("ad_offer") >= 5 and s.amount("ad_done") == s.amount("ad_offer") and s.amount("ad_done", "Investor") == 1); ok("Kauf gezählt", s.amount("buy_done", "Handvoll Münzen") == 1 and s.d.log.any(func(e): return e.name == "buy_done" and absf(e.value - 1.99) < 0.001))
 	m.open("shop"); press("4,99"); press("Abbrechen"); ok("Abbruch gezählt", s.amount("buy_cancel", "Geldsack") == 1 and s.amount("buy_done", "Geldsack") == 0); m.open("shop"); m.w.free = 0.0; m.open("shop"); press("Ansehen"); press("Abbrechen"); ok("Werbung abgebrochen", s.amount("ad_cancel", "Gratis-Münzen") == 1)

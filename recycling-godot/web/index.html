@@ -8,34 +8,87 @@
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1b3d; touch-action: none; overscroll-behavior: none; }
 canvas { display: block; outline: none; }
-#load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; background: #1b9e45; color: #fff; text-align: center; font: 800 17px/1.4 Nunito, system-ui, sans-serif; }
-#load img { width: 132px; height: 132px; border-radius: 30px; box-shadow: 0 8px 0 #0f6a2c; }
+#load { position: fixed; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; background: #1b9e45; color: #fff; text-align: center; font: 800 17px/1.4 Nunito, ui-rounded, system-ui, sans-serif; overflow: hidden; }
 #load h1 { margin: 0; font-size: 38px; line-height: 1.05; }
-#bar { width: min(280px, 74vw); height: 16px; border-radius: 9px; background: #0f6a2c; overflow: hidden; }
-#fill { width: 0; height: 100%; border-radius: 9px; background: #ffc72e; }
-#text { margin: 0; max-width: 34ch; }
+#text, #tip { margin: 0; max-width: 32ch; font-variant-numeric: tabular-nums; }
+#tip { min-height: 2.8em; font-weight: 700; font-size: 15px; color: #d9f7e2; }
+#again { font: inherit; border: 0; border-radius: 14px; padding: 12px 22px; background: #ffc72e; color: #2b1b3d; }
+/* Band: Teile fahren nach rechts und fallen in die Tonne. Nur transform, damit es beim Starten weiterläuft */
+#stage { position: relative; width: 300px; height: 176px; }
+#stage svg { position: absolute; overflow: visible; }
+.part { left: 0; top: 44px; width: 40px; height: 56px; animation: ride 5.6s linear infinite; }
+.belt { left: 0; top: 100px; width: 222px; height: 34px; }
+.belt .rib { animation: ribs .5s linear infinite; }
+.bin { left: 224px; top: 92px; width: 76px; height: 80px; transform-origin: 50% 100%; animation: gulp 1.4s ease-in-out infinite; }
+@keyframes ride { 0% { transform: translate(-46px, 0) scale(.6); opacity: 0; } 5% { opacity: 1; transform: translate(-30px, 0); } 76% { transform: translate(196px, 0); } 86% { transform: translate(232px, -20px) rotate(50deg); } 97% { transform: translate(242px, 56px) rotate(130deg) scale(.8); opacity: 1; } 100% { transform: translate(242px, 62px) rotate(140deg) scale(.8); opacity: 0; } }
+@keyframes ribs { to { transform: translateX(18px); } }
+@keyframes gulp { 0%, 30%, 62%, 100% { transform: none; } 42% { transform: scale(1.07, .9); } 52% { transform: scale(.97, 1.05); } }
+/* Fortschritt: LKW fährt auf dem Balken mit */
+#bar { position: relative; width: min(300px, 80vw); height: 18px; margin-top: 34px; border-radius: 9px; background: #0f6a2c; }
+#clip { position: absolute; inset: 0; border-radius: 9px; overflow: hidden; }
+#fill { width: 100%; height: 100%; background: #ffc72e; transform: translateX(-100%); transition: transform .25s linear; }
+#lane { position: absolute; left: 0; right: 0; bottom: 14px; transition: transform .25s linear; }
+#lane svg { display: block; width: 58px; height: 36px; margin-left: -29px; animation: bump .36s ease-in-out infinite alternate; }
+@keyframes bump { to { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { #load svg, #load svg * { animation: none !important; } .part { opacity: 0; } }
+/* Echtes Eingabefeld über dem gemalten: nur so öffnet sich auf Handys die Tastatur */
+#name { position: fixed; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 12px; border: 3px solid #7a3ff2; border-radius: 14px; background: #fff; color: #2b1b3d; font: 800 20px Nunito, ui-rounded, system-ui, sans-serif; text-align: center; outline: none; touch-action: manipulation; -webkit-user-select: text; user-select: text; }
+#name::placeholder { color: #a08c70; }
 </style>
 </head>
 <body>
 <canvas id="canvas"></canvas>
-<div id="load"><img src="index.icon.png" alt=""><h1>Recycling-Chaos</h1><div id="bar"><div id="fill"></div></div><p id="text">Lädt, beim ersten Mal rund 27 MB</p></div>
+<input id="name" type="text" maxlength="14" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" hidden>
+<div id="load">
+  <h1>Recycling-Chaos</h1>
+  <div id="stage" aria-hidden="true">
+    <svg class="part" viewBox="0 0 40 56"><path d="M15 6h10v8l5 8v30q0 4-4 4H14q-4 0-4-4V22l5-8z" fill="#5fd0ff"/><rect x="10" y="30" width="20" height="12" fill="#1667e0"/><rect x="14" y="1" width="12" height="7" rx="2" fill="#ff4b2e"/></svg>
+    <svg class="part" style="animation-delay:-1.4s" viewBox="0 0 40 56"><rect x="7" y="18" width="26" height="38" rx="5" fill="#e8321f"/><path d="M7 32h26v9H7z" fill="#fff"/><rect x="9" y="15" width="22" height="6" rx="3" fill="#c9d5df"/></svg>
+    <svg class="part" style="animation-delay:-2.8s" viewBox="0 0 40 56"><path d="M2 26h36v30H2z" fill="#d39452"/><path d="M2 26l6-10h24l6 10z" fill="#e3ab69"/><path d="M16 16h8v18h-8z" fill="#f3dcae"/></svg>
+    <svg class="part" style="animation-delay:-4.2s" viewBox="0 0 40 56"><path d="M8 24h24v28q0 4-4 4H12q-4 0-4-4z" fill="#9cf0d8"/><path d="M8 34h24v12H8z" fill="#ff3d55"/><rect x="6" y="17" width="28" height="9" rx="3" fill="#fff"/></svg>
+    <svg class="belt" viewBox="0 0 222 34"><defs><clipPath id="c"><rect width="222" height="22" rx="11"/></clipPath></defs><rect width="222" height="22" rx="11" fill="#3b3052"/><g clip-path="url(#c)"><path class="rib" d="M-12 0v22M6 0v22M24 0v22M42 0v22M60 0v22M78 0v22M96 0v22M114 0v22M132 0v22M150 0v22M168 0v22M186 0v22M204 0v22M222 0v22" stroke="#6d5c91" stroke-width="5"/></g><path d="M24 22v12M198 22v12" stroke="#c9d5df" stroke-width="8"/></svg>
+    <svg class="bin" viewBox="0 0 76 80"><path d="M6 12h64l-6 64q0 4-5 4H17q-5 0-5-4z" fill="#2f86ea"/><rect width="76" height="16" rx="7" fill="#1c63bd"/><g transform="translate(38 48)" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M-5-13L0-20l9 14M13 4l5 9H3M-7 13h-11l8-14"/></g></svg>
+  </div>
+  <div id="bar" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100"><div id="clip"><div id="fill"></div></div><div id="lane"><svg viewBox="0 0 58 36"><rect x="1" y="3" width="36" height="24" rx="5" fill="#fff"/><path d="M39 9h9l8 9v9H39z" fill="#ff8f1c"/><path d="M46 12h3l4 6h-7z" fill="#bfeaff"/><circle cx="13" cy="29" r="6.500" fill="#2b1b3d"/><circle cx="44" cy="29" r="6.500" fill="#2b1b3d"/><circle cx="13" cy="29" r="2.500" fill="#c9d5df"/><circle cx="44" cy="29" r="2.500" fill="#c9d5df"/></svg></div></div>
+  <p id="text">Verbinde …</p>
+  <p id="tip"></p>
+  <button id="again" type="button" hidden>Neu laden</button>
+</div>
 <script src="index.js"></script>
 <script>
 {
-  const $ = (id) => document.getElementById(id), fail = (t) => { $('bar').hidden = true; $('text').textContent = t; };
-  // Die Engine liegt gepackt daneben und wird hier entpackt
-  const plain = window.fetch.bind(window);
-  window.fetch = async (url, opt) => {
-    if (!String(url?.url || url).includes('index.wasm')) return plain(url, opt);
-    const res = await plain('engine.gz'); if (!res.ok) throw new Error('Engine fehlt (' + res.status + ')');
-    const data = await res.arrayBuffer(), head = new Uint8Array(data, 0, 2), body = head[0] === 0x1f && head[1] === 0x8b ? new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')) : data;
-    return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+  const $ = (id) => document.getElementById(id), plain = window.fetch.bind(window), PACKED = { 'index.wasm': ['engine.gz', __GZWASM__], 'index.pck': ['data.gz', __GZPCK__] };
+  const all = PACKED['index.wasm'][1] + PACKED['index.pck'][1], mb = (n) => (n / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  let got = 0, over = false;
+  const show = () => {
+    const p = Math.min(1, got / all); $('fill').style.transform = `translateX(${p * 100 - 100}%)`; $('lane').style.transform = `translateX(${p * 100}%)`; $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
+    if (!over) $('text').textContent = p < 1 ? `${mb(got)} / ${mb(all)} MB heruntergeladen` : 'Fertig geladen, die Stadt wird aufgebaut …';
   };
+  const TIPS = ['Tippe eine Halle an, dann läuft sie los.', 'Ein Automat lässt eine Halle von allein laufen.', 'Deine Stadt verdient weiter, wenn du weg bist.', 'In der Schicht sortierst du selbst am Band.', 'Jede Welt hat eigene Hallen. Schau dir die Schrottwüste an!'];
+  let k = Math.floor(Math.random() * TIPS.length); const tip = () => { $('tip').textContent = 'Tipp: ' + TIPS[k++ % TIPS.length]; }; tip(); const turn = setInterval(tip, 4000);
+  const fail = (t) => { over = true; clearInterval(turn); $('stage').hidden = $('bar').hidden = $('tip').hidden = true; $('text').textContent = t; $('again').hidden = false; };
+  $('again').onclick = () => location.reload();
+  // Engine und Spieldaten liegen gepackt daneben: Bytes beim Laden zählen, dann entpacken
+  window.fetch = async (url, opt) => {
+    const name = Object.keys(PACKED).find((n) => String(url?.url || url).includes(n)); if (!name) return plain(url, opt);
+    const [file, size] = PACKED[name], res = await plain(file); if (!res.ok || !res.body) throw new Error(`${file} fehlt (${res.status})`);
+    const reader = res.body.getReader(), parts = []; let own = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); const step = Math.min(value.length, size - own); own += step; got += step; show(); }
+    got += size - own; show();
+    const data = new Blob(parts), head = new Uint8Array(await data.slice(0, 2).arrayBuffer()); // manche Server entpacken schon selbst
+    return new Response(head[0] === 0x1f && head[1] === 0x8b ? data.stream().pipeThrough(new DecompressionStream('gzip')) : data, { headers: { 'Content-Type': name.endsWith('wasm') ? 'application/wasm' : 'application/octet-stream' } });
+  };
+  // Vom Spiel aufgerufen: Feld genau über das gemalte legen (Angaben als Anteil am Bild)
+  const field = $('name');
+  window.rcName = { done: false, get value() { return field.value; },
+    show(x, y, w, h, value) { if (field.hidden) { field.value = value; field.hidden = false; this.done = false; } const c = $('canvas').getBoundingClientRect(); Object.assign(field.style, { left: c.left + x * c.width + 'px', top: c.top + y * c.height + 'px', width: w * c.width + 'px', height: h * c.height + 'px' }); },
+    hide() { field.blur(); field.hidden = true; this.done = false; window.scrollTo(0, 0); $('canvas').focus({ preventScroll: true }); } };
+  for (const e of ['keydown', 'keyup', 'keypress']) field.addEventListener(e, (q) => { q.stopPropagation(); if (e === 'keydown' && q.key === 'Enter') { q.preventDefault(); window.rcName.done = true; } });
+  show();
   const missing = Engine.getMissingFeatures({ threads: false });
   if (missing.length || !window.DecompressionStream) fail('Dieser Browser ist zu alt für das Spiel. Bitte Chrome oder Safari aktualisieren.');
-  else new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: true, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
-    .startGame({ onProgress: (a, b) => { if (b) $('fill').style.width = Math.round(100 * a / b) + '%'; if (a && a >= b) $('text').textContent = 'Startet …'; } })
-    .then(() => $('load').remove(), (e) => { console.error(e); fail('Das Spiel konnte nicht starten: ' + (e?.message || e)); });
+  else new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
+    .startGame().then(() => { clearInterval(turn); $('load').remove(); }, (e) => { console.error(e); fail('Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.'); });
 }
 </script>
 </body>
