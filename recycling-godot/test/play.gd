@@ -13,6 +13,10 @@ func fresh(d: Dictionary) -> void:
 	OS.set_environment("RC_TEST", "1"); OS.set_environment("RC_SAVE", JSON.stringify(d)); m = load("res://game/main.tscn").instantiate(); root.add_child(m); await wait(0.3)
 func tap(p: Vector2) -> void:
 	for on in [true, false]: var e := InputEventScreenTouch.new(); e.position = p; e.pressed = on; m._unhandled_input(e)
+func drag(a: Vector2, b: Vector2, steps := 6) -> void:
+	var e := InputEventScreenTouch.new(); e.position = a; e.pressed = true; m._unhandled_input(e)
+	for i in steps: var q := InputEventScreenDrag.new(); q.relative = (b - a) / steps; q.position = a.lerp(b, (i + 1.0) / steps); m._unhandled_input(q)
+	e = InputEventScreenTouch.new(); e.position = b; m._unhandled_input(e)
 func _initialize() -> void:
 	run()
 func run() -> void:
@@ -23,6 +27,12 @@ func run() -> void:
 	m.w.coins = 500; m._panel(); press("Ausbauen"); ok("Halle ausgebaut", m.w.halls.sort == 2); press("Automat"); ok("Automat gekauft", m.w.auto.sort); var c: float = m.w.coins; await wait(2); ok("läuft allein", m.w.coins > c)
 	# Ziele: genau eine Belohnung
 	m.pick(""); m.w.halls.sort = 30; m._top(); var due: float = Rules.due(m.w); c = m.w.coins; m.w.auto.sort = false; m.w.prog.sort = 0.0; m._claim(); var once: float = m.w.coins - c; m._claim(); m._claim(); ok("Zielbelohnung nur einmal", once > 0 and absf(m.w.coins - c - once) < 1 and due > 0)
+	# Antippen wie mit einem echten Finger
+	m.pick(""); m.home(); await wait(1.5); var mid: Vector2 = m.view() / 2; var z0: float = m.eye.z; drag(mid, mid + Vector2(0, 60)); ok("Karte verschoben, nichts gewählt (%.1f, %s)" % [z0 - m.eye.z, m.picked], m.eye.z < z0 - 1 and m.picked == ""); await wait(1.2)
+	var tg: Control = m.tags.sort.b; ok("Schild der Halle da", tg.visible); tap(tg.position + tg.size / 2); ok("Schild nach dem Verschieben antippbar", m.picked == "sort"); m.pick(""); await wait(0.2)
+	var roof: Vector2 = m.screen(m.city.spot("sort") + Vector3(0, 3.6, -5.2)); m.tags.sort.b.visible = false; tap(roof); ok("Dach antippbar", m.picked == "sort"); m.pick(""); await wait(0.2)
+	var spot: Vector2 = m.screen(m.city.spot("sort")); drag(spot, spot + Vector2(7, 6), 9); ok("Wackliger Finger zählt als Tippen", m.picked == "sort"); m.pick("")
+	m.w.coins = 1e6; m._write_tags(); ok("Grüner Pfeil bei Ausbau", m.tags.sort.u.visible and m.tags.sort.b.visible); m._top(); ok("Pfeil im Menü", m.N.halls_up.visible); m.w.coins = 0.0; m._write_tags(); m._top(); ok("Kein Pfeil ohne Münzen", not m.tags.sort.u.visible and not m.N.halls_up.visible)
 	# Fortgeschritten
 	var d := {v = 3, open = 0, land = 2, coins = 5e6, halls = {}, auto = {}, name = "Sam", tour = true, quest = 14}; for id in Rules.IDS: d.halls[id] = 0 if id == "ship" else 5 if Rules.at(id) < 12 else 0
 	await fresh(d); var used := 0; for o in m.tags.values(): if o.b.visible: used += 1

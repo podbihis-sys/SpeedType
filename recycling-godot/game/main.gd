@@ -31,7 +31,9 @@ var tags := {}
 var N := {} # wichtige Knoten der Bedienung
 var fingers := {}
 var pinch := 0.0
+const TAP := 14.0 # so weit darf der Finger beim Tippen verrutschen
 var moved := 0.0
+var start := Vector2.ZERO
 var slow := 0.0
 var saved := 0.0
 var visit := {}
@@ -62,19 +64,21 @@ func _ready() -> void:
 func store() -> void:
 	if test: return
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE); if f: f.store_string(JSON.stringify(w, "", true, true))
-func _notification(what: int) -> void: if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store(); stats.store(); shift.pause()
+func _notification(what: int) -> void: 
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]: fingers.clear() # sonst bleibt ein Finger hängen
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store(); stats.store(); shift.pause()
 func _load_city() -> void:
 	if city: city.queue_free()
 	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w)
 
 # ---- Kamera ----
 func view() -> Vector2: return get_viewport().get_visible_rect().size
-func _clamp() -> void: eye.y = clampf(eye.y, 0.45, 1.75); eye.x = clampf(eye.x, -21, 21); eye.z = clampf(eye.z, -(CityMap.ROWS - 0.8) * CityMap.PITCH, 40)
+func _clamp() -> void: eye.y = clampf(eye.y, 0.45, 1.75); eye.x = clampf(eye.x, -21, 27 if w.world == 1 else 21); eye.z = clampf(eye.z, -(CityMap.ROWS - 0.8) * CityMap.PITCH, 40)
 func _pose(dt: float) -> void:
 	var d := clampf(13.6 / (tan(deg_to_rad(cam.fov) / 2) * view().aspect()), 34, 76) * eye.y; var k := 1 - exp(-dt * (22.0 if fingers else 4.5))
 	look = look.lerp(Vector3(eye.x, 0, eye.z + d * 0.06), k); cam.position = cam.position.lerp(Vector3(eye.x, d * 0.78, eye.z + d * 0.68), k); if cam.position.distance_to(look) > 1: cam.look_at(look)
 	city.sun.directional_shadow_max_distance = d * 1.75
-func home(z := 0.0, zoom := 1.0) -> void: eye = Vector3(0, zoom, z); _clamp()
+func home(z := 0.0, zoom := 1.0) -> void: eye = Vector3(7, maxf(zoom, 1.45), z - 10) if w.world == 1 and z < 20 else Vector3(0, zoom, z); _clamp() # am Hafen auch Kai und Schiffe zeigen
 func focus(id: String, zoom := 0.62) -> void: var p := city.spot(id); eye = Vector3(p.x * 0.9, minf(eye.y, zoom), p.z + (1 if Rules.at(id) >= 0 else 4)); _clamp()
 func screen(p: Vector3) -> Vector2: return cam.unproject_position(p)
 func ground(s: Vector2) -> Vector3: var o := cam.project_ray_origin(s); var d := cam.project_ray_normal(s); return o - d * o.y / d.y
@@ -83,34 +87,39 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			fingers[e.index] = e.position
-			if fingers.size() == 1: moved = 0.0
+			if fingers.size() == 1: moved = 0.0; start = e.position
+			else: moved = INF
 		else:
-			fingers.erase(e.index); if fingers.is_empty() and moved < 9 and not blocked(): tap_at(e.position)
+			fingers.erase(e.index); if fingers.is_empty() and moved < TAP and not e.canceled: tap_at(e.position)
 		pinch = 0.0
 	elif e is InputEventScreenDrag and fingers.has(e.index) and not blocked():
-		fingers[e.index] = e.position; moved += e.relative.length()
+		fingers[e.index] = e.position; moved = maxf(moved, start.distance_to(e.position))
 		if fingers.size() >= 2: var l := fingers.values(); var gap: float = l[0].distance_to(l[1]); if pinch: eye.y *= pinch / maxf(gap, 1); _clamp()
 		if fingers.size() >= 2: pinch = fingers.values()[0].distance_to(fingers.values()[1])
-		elif moved > 9: var a := ground(e.position - e.relative); var b := ground(e.position); eye.x += clampf(a.x - b.x, -9, 9); eye.z += clampf(a.z - b.z, -9, 9); _clamp()
+		elif moved >= TAP and moved < INF: var a := ground(e.position - e.relative); var b := ground(e.position); eye.x += clampf(a.x - b.x, -9, 9); eye.z += clampf(a.z - b.z, -9, 9); _clamp()
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not blocked(): eye.y *= 0.9 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1; _clamp()
 func blocked() -> bool: return shift.on or naming or traveling or N.box.visible or sheet != "" or tour >= 0
 func tap_at(s: Vector2) -> void:
+	if tour >= 0 and N.box.visible == false and sheet == "": sfx.fx("tap"); _tour(tour + 1); return
+	if blocked(): return
 	if visit.get("run", false):
 		if visit.kind == "chase" and city.thief and screen(city.spot("thief") + Vector3(0, 0.6, 0)).distance_to(s) < 60: _hit(); return
 		for o in (city.flames if visit.kind == "fire" else city.waste if visit.kind == "clean" else []): if o.visible and screen(o.position).distance_to(s) < 44: _collect(o); return
-	choose(city.at(ground(s), w.land))
+	var best := ""; var near := INF # Schilder zuerst, mit etwas Rand für dicke Finger
+	for id in tags: if tags[id].b.visible: var r := Rect2(tags[id].b.position, tags[id].b.size).grow(7); var d := r.get_center().distance_to(s); if r.has_point(s) and d < near: near = d; best = id
+	choose(best if best else city.hit(cam.project_ray_origin(s), cam.project_ray_normal(s), w.land))
 
 # ---- Schilder: überlappen nie ----
-func _tag(id: String) -> Button:
-	var b := Button.new(); b.focus_mode = Control.FOCUS_NONE; b.flat = true; var p := Kit.panel(Kit.INK, 13, Vector2(6, 5), 4, Color.WHITE); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(p); var h := Kit.row(6); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(h)
-	var n := Kit.panel(Kit.GREEN, 8, Vector2(7, 2), 0); n.mouse_filter = Control.MOUSE_FILTER_IGNORE; var nl := Kit.label("1", 15, Color.WHITE); n.add_child(nl); h.add_child(n); var v := Kit.col(2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.alignment = BoxContainer.ALIGNMENT_CENTER; var tl := Kit.label("", 14, Color.WHITE); v.add_child(tl); var br := Kit.bar(Color("#4fd67a"), 5); v.add_child(br); h.add_child(v); tag_layer.add_child(b)
-	b.set_meta("id", id); b.pressed.connect(func(): if not blocked() and moved < 9: choose(id))
-	tags[id] = {b = b, p = p, n = n, nl = nl, tl = tl, br = br, v = v, off = false, look = "", rank = 9}; return b
+func _tag(id: String) -> Control:
+	var b := Control.new(); b.mouse_filter = Control.MOUSE_FILTER_IGNORE; var p := Kit.panel(Kit.INK, 13, Vector2(6, 5), 4, Color.WHITE); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(p); var h := Kit.row(6); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(h)
+	var n := Kit.panel(Kit.GREEN, 8, Vector2(7, 2), 0); n.mouse_filter = Control.MOUSE_FILTER_IGNORE; var nl := Kit.label("1", 15, Color.WHITE); n.add_child(nl); h.add_child(n); var v := Kit.col(2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.alignment = BoxContainer.ALIGNMENT_CENTER; var tl := Kit.label("", 14, Color.WHITE); v.add_child(tl); var br := Kit.bar(Color("#4fd67a"), 5); v.add_child(br); h.add_child(v); var u := Kit.icon("up", 18); u.visible = false; h.add_child(u); tag_layer.add_child(b); b.set_meta("id", id)
+	tags[id] = {b = b, u = u, can = false, p = p, n = n, nl = nl, tl = tl, br = br, v = v, off = false, look = "", rank = 9}; return b
+func _extra(id: String) -> bool: var p := Rules.price(w, "mach" if w.auto[id] else "auto", id); return p > 0 and w.coins >= p # Automat oder Maschine bezahlbar
 func _write_tags() -> void:
 	var tm := now()
 	for i in Rules.IDS.size():
 		var id: String = Rules.IDS[i]; var q: Dictionary = tags[id]; var n: int = w.halls[id]; var c := Rules.cost(i, n); var idle: bool = n and not w.auto[id] and not w.prog[id]; q.off = Rules.land_of(id) > w.land
-		_look(q, "tap" if idle else "hall" if n else "free", w.coins >= c, str(n) if n else "+", "Antippen!" if idle else Rules.fmt(Rules.pay(w, id) * (2 if Rules.boosted(w, tm) else 1)) if n else "%s\n%s" % [Rules.hall_name(w, id), Rules.fmt(c)]); q.br.visible = n > 0 and not idle; q.rank = 2 if idle else 3 if n else 4 if w.coins >= c else 5
+		_look(q, "tap" if idle else "hall" if n else "free", w.coins >= c or (n > 0 and _extra(id)), str(n) if n else "+", "Antippen!" if idle else Rules.fmt(Rules.pay(w, id) * (2 if Rules.boosted(w, tm) else 1)) if n else "%s\n%s" % [Rules.hall_name(w, id), Rules.fmt(c)]); q.br.visible = n > 0 and not idle; q.rank = 2 if idle else 3 if n else 4 if w.coins >= c else 5
 	for i in 10:
 		var q: Dictionary = tags["deco%d" % i]; var n: int = w.deco[i]; var c := Rules.price(w, "deco", str(i)); _look(q, "park" if n else "free", c > 0 and w.coins >= c, str(n) if n else "+", Rules.DECO[i][0] if n else "%s\n%s" % [Rules.DECO[i][0], Rules.fmt(c)]); q.br.visible = false; q.rank = 3 if n else 4 if w.coins >= c else 5; q.off = visit.get("run", false) and visit.kind in ["clean", "chase"]
 	for i in range(1, Rules.LANDS.size()): var q: Dictionary = tags["land%d" % i]; q.off = i != w.land + 1; _look(q, "free", w.coins >= Rules.LANDS[i], "+", "Neues Land\n%s" % Rules.fmt(Rules.LANDS[i])); q.rank = 4
@@ -121,6 +130,7 @@ func _write_tags() -> void:
 func _look(q: Dictionary, kind: String, can: bool, n: String, t: String) -> void:
 	if q.nl.text != n: q.nl.text = n
 	if q.tl.text != t: q.tl.text = t
+	q.can = can; q.u.visible = can
 	var k := "%s%s%s" % [kind, can, picked == q.b.get_meta("id")]; if q.look == k: return
 	q.look = k; var back: Color = {tap = Color("#ffc021"), hall = Kit.INK, free = Color("#f3e6c8") if can else Color("#dccfb4"), park = Color("#14693a"), npc = Color("#ff4f86")}[kind]; var light: bool = kind in ["hall", "park", "npc"]
 	q.p.add_theme_stylebox_override("panel", Kit.style(back, 13, 0, Vector2(6, 5), Kit.SUN if picked == q.b.get_meta("id") else Color.WHITE, 4)); q.n.add_theme_stylebox_override("panel", Kit.style(Kit.GREEN if can else Color("#2f86ea") if kind in ["hall", "park", "tap"] else Kit.INK if kind == "npc" else Color("#a8997a"), 8, 0, Vector2(7, 2))); q.tl.add_theme_color_override("font_color", Color.WHITE if light else Kit.INK)
@@ -130,10 +140,10 @@ func _place_tags() -> void:
 	var list := tags.values(); list.sort_custom(func(a, b): return a.rank < b.rank)
 	for q in list:
 		var ok := false; var id: String = q.b.get_meta("id")
-		if not q.off and not (eye.y > 1.25 and q.rank == 5):
+		if not q.off and not (eye.y > 1.5 and q.rank == 5):
 			var at := screen(city.top(id))
-			for mini in ([false, true] if id.begins_with("deco") and q.rank < 4 else [false]):
-				q.v.visible = not mini; q.p.reset_size(); var s: Vector2 = q.p.get_combined_minimum_size(); var r := Rect2(at - Vector2(s.x / 2, s.y), s).grow(3)
+			for mode in ([0, 1] if id.begins_with("deco") and q.rank < 4 else [0]) + ([2, 3, 4] if q.can else []): # ganz, nur Stufe, nur der grüne Pfeil
+				q.v.visible = mode == 0; q.n.visible = mode < 2; q.p.reset_size(); var s: Vector2 = q.p.get_combined_minimum_size(); var r := Rect2(at + Vector2([0, 0, 0, -30, 30][mode] - s.x / 2, -s.y), s).grow(3)
 				if r.position.x < 0 or r.end.x > size.x or r.position.y < up or r.end.y > down or used.any(func(u): return u.intersects(r)): continue
 				used.append(r); ok = true; q.p.size = s; q.b.size = s; q.b.position = r.position + Vector2(3, 3); break
 		q.b.visible = ok
@@ -170,7 +180,7 @@ func _build_ui() -> void:
 	# Leiste
 	N.dock = Kit.panel(Kit.INK, 22, Vector2(4, 4), 6, Color.WHITE); all.add_child(N.dock); var dr := Kit.row(0); N.dock.add_child(dr)
 	for q in [["halls", "Hallen", func(): pick(""); home()], ["team", "Technik", func(): open("team")], ["park", "Park", func(): pick(""); home(25, 0.95)], ["world", "Welten", func(): open("world")], ["shop", "Shop", func(): open("shop")]]:
-		var b := Button.new(); b.flat = true; b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 54; b.pressed.connect(func(): sfx.fx("tap"); act("Menü " + q[1]); q[2].call()); dr.add_child(b); var bx := Kit.col(1); bx.set_anchors_preset(Control.PRESET_FULL_RECT); bx.alignment = BoxContainer.ALIGNMENT_CENTER; bx.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(bx); bx.add_child(Kit.icon(q[0], 25)); var l := Kit.label(q[1], 12, Color.WHITE); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; bx.add_child(l); var dt := Kit.dot(); b.add_child(dt); dt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); dt.position += Vector2(12, 3); dt.size = Vector2(16, 16); N[q[0]] = b; N[q[0] + "_dot"] = dt
+		var b := Button.new(); b.flat = true; b.focus_mode = Control.FOCUS_NONE; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y = 54; b.pressed.connect(func(): sfx.fx("tap"); act("Menü " + q[1]); q[2].call()); dr.add_child(b); var bx := Kit.col(1); bx.set_anchors_preset(Control.PRESET_FULL_RECT); bx.alignment = BoxContainer.ALIGNMENT_CENTER; bx.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(bx); bx.add_child(Kit.icon(q[0], 25)); var l := Kit.label(q[1], 12, Color.WHITE); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; bx.add_child(l); var dt := Kit.dot(); b.add_child(dt); dt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); dt.position += Vector2(12, 3); dt.size = Vector2(16, 16); N[q[0]] = b; N[q[0] + "_dot"] = dt; var up := Kit.icon("up", 19); b.add_child(up); up.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); up.position += Vector2(18, 0); up.visible = false; N[q[0] + "_up"] = up
 	# Fenster
 	N.sheet = _shade(); N.box = _shade(0.6); N.trip = _shade(1.0)
 	var sh := Kit.panel(Kit.PAPER, 26, Vector2(14, 14), 10); sh.set_anchors_preset(Control.PRESET_FULL_RECT); N.sheet_panel = sh; N.sheet.add_child(sh); var sv := Kit.col(8); sh.add_child(sv); var st := Kit.row(8); sv.add_child(st); N.sn = Kit.label("", 27, Kit.INK, Kit.title); N.sn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; st.add_child(N.sn); st.add_child(_close(func(): sfx.fx("tap"); open("")))
@@ -258,12 +268,13 @@ func _buy_auto() -> void:
 	act("Automat kaufen" if what == "auto" else "Maschine kaufen"); store(); city.refresh(w, picked); _panel(); _write_tags(); _top(); sfx.fx("land"); note("Läuft jetzt allein!" if what == "auto" else "Verdienst ×2!", city.top(picked), true)
 
 # ---- Kopfzeile ----
+func _can(l: Array, type: String) -> bool: return l.any(func(id): var p := Rules.price(w, type, id); return p > 0 and p <= w.coins)
 static func left(ms: float) -> String: var m := ceili(ms / 60000); return "%d Std. %d Min." % [m / 60, m % 60] if m >= 60 else "%d Min." % m
 func _top() -> void:
 	var tm := now(); var on := Rules.boosted(w, tm); var q := Rules.quest(w); var have := mini(q[3], Rules.have(w, q)); var done: bool = have >= q[3]; var r := Rules.rate(w) * (2 if on else 1)
 	N.cash.text = Rules.fmt(w.coins); N.rate.text = "%s pro Sekunde" % (Rules.fmt(r) if r >= 10 or r == 0 else ("%.1f" % r).replace(".", ",")); Kit.paint(N.quest, Color("#58d06f") if done else Kit.PAPER, Kit.INK); N.qt.text = "Hol dir %s Münzen!" % Rules.fmt(Rules.due(w)) if done else Rules.quest_text(w, q); N.qn.text = "%d/%d" % [have, q[3]] if q[3] > 1 and not done else ""; N.qb.value = float(have) / q[3]
 	N.b2.text = left(w.boost - tm).replace(" Std. ", " h ").replace(" Min.", " min") if on else "Offline" if net.known and not net.on else "Werbung"; Kit.paint(N.boost, Color("#c98500") if on else Kit.VIOLET); N.boost.disabled = not net.on or not Rules.can_boost(w, tm); for l in [N.b1, N.b2]: l.add_theme_color_override("font_color", Kit.BROWN if N.boost.disabled and not on else Color.WHITE)
-	N.shift_dot.visible = w.shifts == 0 and w.quest >= 7; N.side_dot.visible = Rules.chest_ready(w) or Rules.sides(w, tm).any(func(s): return not s.got and Rules.side_have(w, s) >= s.need); var p := Rules.price(w, "world", str(w.open + 1)) if w.open < 4 else 0.0; N.world_dot.visible = p > 0 and p <= w.coins; N.team_dot.visible = Rules.IDS.any(func(id): var a := Rules.price(w, "auto", id); return a > 0 and a <= w.coins)
+	N.shift_dot.visible = w.shifts == 0 and w.quest >= 7; N.side_dot.visible = Rules.chest_ready(w) or Rules.sides(w, tm).any(func(s): return not s.got and Rules.side_have(w, s) >= s.need); var p := Rules.price(w, "world", str(w.open + 1)) if w.open < 4 else 0.0; N.world_dot.visible = p > 0 and p <= w.coins; N.team_up.visible = Rules.IDS.any(func(id): return w.halls[id] > 0 and _extra(id)); N.halls_up.visible = _can(Rules.IDS, "hall"); N.park_up.visible = _can(range(10).map(str), "deco")
 func _claim() -> void:
 	act("Ziel"); var r := Rules.claim(w); if r: store(); sfx.fx("cash"); city.burst(here(3), GOLD, 50, 8); note("+" + Rules.fmt(r), here(), true); _top(); return
 	sfx.fx("tap"); var go: String = Rules.quest(w)[0]

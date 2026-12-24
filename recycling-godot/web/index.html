@@ -8,9 +8,10 @@
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1b3d; touch-action: none; overscroll-behavior: none; }
 canvas { display: block; outline: none; }
-#load { position: fixed; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; background: #1b9e45; color: #fff; text-align: center; font: 800 17px/1.4 Nunito, ui-rounded, system-ui, sans-serif; overflow: hidden; }
+#load { position: fixed; inset: 0; z-index: 3; display: grid; grid-template-columns: 100%; align-content: center; justify-items: center; gap: 14px; padding: 20px; background: #1b9e45; color: #fff; text-align: center; font: 800 17px/1.4 Nunito, ui-rounded, system-ui, sans-serif; overflow: hidden; }
 #load h1 { margin: 0; font-size: 38px; line-height: 1.05; }
 #text, #tip { margin: 0; max-width: 32ch; font-variant-numeric: tabular-nums; }
+#text { min-height: 2.8em; }
 #tip { min-height: 2.8em; font-weight: 700; font-size: 15px; color: #d9f7e2; }
 #again { font: inherit; border: 0; border-radius: 14px; padding: 12px 22px; background: #ffc72e; color: #2b1b3d; }
 /* Band: Teile fahren nach rechts und fallen in die Tonne. Nur transform, damit es beim Starten weiterläuft */
@@ -26,10 +27,9 @@ canvas { display: block; outline: none; }
 /* Fortschritt: LKW fährt auf dem Balken mit */
 #bar { position: relative; width: min(300px, 80vw); height: 18px; margin-top: 34px; border-radius: 9px; background: #0f6a2c; }
 #clip { position: absolute; inset: 0; border-radius: 9px; overflow: hidden; }
-#fill { width: 100%; height: 100%; background: #ffc72e; transform: translateX(-100%); transition: transform .25s linear; }
-#lane { position: absolute; left: 0; right: 0; bottom: 14px; transition: transform .25s linear; }
-#lane svg { display: block; width: 58px; height: 36px; margin-left: -29px; animation: bump .36s ease-in-out infinite alternate; }
-@keyframes bump { to { transform: translateY(-2px); } }
+#fill { width: 100%; height: 100%; background: #ffc72e; transform: translateX(-100%); }
+#lane { position: absolute; left: 0; right: 0; bottom: 14px; }
+#lane svg { display: block; width: 58px; height: 36px; margin-left: -29px; }
 @media (prefers-reduced-motion: reduce) { #load svg, #load svg * { animation: none !important; } .part { opacity: 0; } }
 /* Echtes Eingabefeld über dem gemalten: nur so öffnet sich auf Handys die Tastatur */
 #name { position: fixed; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 12px; border: 3px solid #7a3ff2; border-radius: 14px; background: #fff; color: #2b1b3d; font: 800 20px Nunito, ui-rounded, system-ui, sans-serif; text-align: center; outline: none; touch-action: manipulation; -webkit-user-select: text; user-select: text; }
@@ -59,11 +59,13 @@ canvas { display: block; outline: none; }
 {
   const $ = (id) => document.getElementById(id), plain = window.fetch.bind(window), PACKED = { 'index.wasm': ['engine.gz', __GZWASM__], 'index.pck': ['data.gz', __GZPCK__] };
   const all = PACKED['index.wasm'][1] + PACKED['index.pck'][1], mb = (n) => (n / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  let got = 0, over = false;
+  let got = 0, over = false, at = 0;
   const show = () => {
-    const p = Math.min(1, got / all); $('fill').style.transform = `translateX(${p * 100 - 100}%)`; $('lane').style.transform = `translateX(${p * 100}%)`; $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
+    const p = Math.min(1, got / all); $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
     if (!over) $('text').textContent = p < 1 ? `${mb(got)} / ${mb(all)} MB heruntergeladen` : 'Fertig geladen, die Stadt wird aufgebaut …';
   };
+  // LKW und Balken gleiten gemeinsam hinterher: nur vorwärts, ein Schritt je Bild, nichts springt
+  const wide = $('bar').clientWidth, glide = () => { if (!$('load')) return; at = Math.max(at, Math.min(1, at + (got / all - at) * 0.12)); const x = Math.round(at * wide); $('fill').style.transform = `translate3d(${x - wide}px,0,0)`; $('lane').style.transform = `translate3d(${x}px,0,0)`; requestAnimationFrame(glide); }; glide();
   const TIPS = ['Tippe eine Halle an, dann läuft sie los.', 'Ein Automat lässt eine Halle von allein laufen.', 'Deine Stadt verdient weiter, wenn du weg bist.', 'In der Schicht sortierst du selbst am Band.', 'Jede Welt hat eigene Hallen. Schau dir die Schrottwüste an!'];
   let k = Math.floor(Math.random() * TIPS.length); const tip = () => { $('tip').textContent = 'Tipp: ' + TIPS[k++ % TIPS.length]; }; tip(); const turn = setInterval(tip, 4000);
   const fail = (t) => { over = true; clearInterval(turn); $('stage').hidden = $('bar').hidden = $('tip').hidden = true; $('text').textContent = t; $('again').hidden = false; };

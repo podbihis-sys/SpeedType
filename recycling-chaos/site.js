@@ -89,34 +89,36 @@ function buildSite(environment, shadows, save, look3d) {
   const TOP = LINES[ROWS], midZ = (TOP + PARK_END) / 2, longZ = PARK_END - TOP;
 
   // ---- Boden und Straßen ----
-  const more = -91.8 - TOP; flat(320, 320 + more, look3d.ground, 0, -0.08, -30 - more / 2);
+  const dock = look3d.dock && globalThis.__rows, EDGE = 22.9; // Hafen: das Land endet am Kai, ringsum liegt Wasser
+  const more = -91.8 - TOP; if (dock) { const n = TOP - 3.2, s = PARK_END + 7; flat(160 + EDGE, s - n, look3d.ground, (EDGE - 160) / 2, -0.08, (s + n) / 2); flat(460, 460, '#35b9dd', 0, -0.5, -60); } else flat(320, 320 + more, look3d.ground, 0, -0.08, -30 - more / 2);
   const tar = look3d.tar, road = [], line = [], dash = (x, z, along) => line.push([cube(along ? 0.9 : 0.1, 0.02, along ? 0.1 : 0.9), '#ffffff', [x, 0.05, z]]);
   for (const x of COLS) { const l = x ? longZ : FRONT - TOP, z = x ? midZ : (FRONT + TOP) / 2; road.push([cube(STREET + 0.9, 0.04, l + STREET + 0.9), look3d.walk, [x, -0.015, z]], [cube(STREET, 0.05, l + STREET), tar, [x, 0.005, z]]); }
-  for (const z of LINES) road.push([cube(130, 0.04, STREET + 0.9), look3d.walk, [0, -0.012, z]], [cube(130, 0.05, STREET), tar, [0, 0.008, z]]);
+  const wide = dock ? 82.4 : 130, mid = dock ? -23.8 : 0; for (const z of LINES) road.push([cube(wide, 0.04, STREET + 0.9), look3d.walk, [mid, -0.012, z]], [cube(wide, 0.05, STREET), tar, [mid, 0.008, z]]);
   for (const x of COLS) for (let k = 0; k < LINES.length; k++) {
     const z = LINES[k], up = LINES[k + 1];
     if (k < ROWS) for (let q = z - 4; q > up + 3.6; q -= 1.9) dash(x, q, false);
     for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { // Zebrastreifen an jeder Kreuzung
-      if ((!x && k === 0 && dz === 1) || (!x && k === LINES.length - 1 && dz) || (k === LINES.length - 1 && dz === 1) || (k === ROWS && dz === -1)) continue;
+      if ((!x && k === 0 && dz === 1) || (!x && k === LINES.length - 1 && dz) || (k === LINES.length - 1 && dz === 1) || (k === ROWS && dz === -1) || (dock && x > 1 && dx === 1)) continue;
       for (let i = -3; i <= 3; i++) line.push([cube(dx ? 0.75 : 0.24, 0.02, dx ? 0.24 : 0.75), '#ffffff', [x + dx * 2.35 + (dz ? i * 0.43 : 0), 0.052, z + dz * 2.35 + (dx ? i * 0.43 : 0)]]);
     }
   }
   for (const x of [COLS[0], COLS[2]]) for (let q = PARK_END - 4; q > FRONT + 3.6; q -= 1.9) dash(x, q, false);
-  for (const z of LINES) for (let x = -62; x < 63; x += 1.9) if (COLS.every((c) => Math.abs(x - c) > 3.4)) dash(x, z, true);
+  for (const z of LINES) for (let x = -62; x < (dock ? 13 : 63); x += 1.9) if (COLS.every((c) => Math.abs(x - c) > 3.4)) dash(x, z, true);
   still(road, false); still(line, false);
 
   // ---- Stadt und Bäume ringsum ----
   const homes = [], town = [], tree = (x, z, k, i) => town.push(...look3d.plant(x, z, k, i));
   let n0 = 0;
-  for (let k = -3; k < ROWS; k++) for (const q of [-1, 1]) for (const c of [0, 1, 2]) {
+  for (let k = -3; k < ROWS; k++) for (const q of dock ? [-1] : [-1, 1]) for (const c of [0, 1, 2]) {
     if (c === 0 && k >= 0 && k < 3) homes.push({ x: q * 21.6, z: -k * PITCH - 2, q, k, h: 2.6 + Math.floor(rnd(n0 + 8) * 4) * 1.3 });
     const z = k < 0 ? 17.5 + (k + 3) * 11.5 : -k * PITCH, x = q * (21.6 + c * 7.6); n0++;
     town.push(...house(look3d, x, z - 2, n0)); tree(x + 3.6, z + 3.4, 0.9 + rnd(n0) * 0.4, n0); if (k >= 0) tree(x - 1, z + 4.2, 0.7, n0 + 1);
   }
-  const south = look3d.south?.(PARK_END); if (south) town.push(...south.parts);
+  const south = look3d.south?.(PARK_END); if (south) town.push(...south.parts.filter((q) => !dock || q[2][0] < 18));
   else for (let i = 0; i < 7; i++) { town.push(...house(look3d, -21.6 + i * 7.2, PARK_END + 5.6, i + 40)); tree(-18 + i * 7.2, PARK_END + 4.2, 0.8, i); }
-  for (let i = 0; i < 40; i++) tree((rnd(i) - 0.5) * 90, TOP - 5 - rnd(i + 60) * 14, 1 + rnd(i + 30), i);
-  if (south?.sea) { flat(320, 130, '#35b9dd', 0, 0.015, south.sea + 65); flat(320, 1.2, '#eafcff', 0, 0.02, south.sea); }
+  if (!dock) for (let i = 0; i < 40; i++) tree((rnd(i) - 0.5) * 90, TOP - 5 - rnd(i + 60) * 14, 1 + rnd(i + 30), i);
+  if (dock) flat(160 + EDGE, 1, '#eafcff', (EDGE - 160) / 2, -0.03, south.sea - 0.4);
+  else if (south?.sea) { flat(320, 130, '#35b9dd', 0, 0.015, south.sea + 65); flat(320, 1.2, '#eafcff', 0, 0.02, south.sea); }
   for (const m of south?.movers || []) scene.add(m.o);
   if (look3d.moon) for (let i = 0; i < 26; i++) { const x = (i % 2 ? 1 : -1) * (19 + rnd(i) * 26), z = TOP + rnd(i + 9) * 130; town.push([new THREE.TorusGeometry(0.9 + rnd(i + 3) * 0.7, 0.2, 5, 14), '#a7abc0', [x, 0, z + 6], [1.571, 0, 0], [1, 1, 0.7]]); }
   if (look3d.snow || look3d.roof === 'flat') for (let i = 0; i < 16; i++) tree((i % 2 ? 1 : -1) * (12 + rnd(i) * 17), PARK_END + 6 + rnd(i + 5) * 24, 0.9 + rnd(i + 2) * 0.6, i + 1);

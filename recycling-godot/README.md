@@ -17,6 +17,7 @@ node test/sort.cjs                                     # Sonderschicht gegen die
 PGURL=postgresql://... node test/admin.cjs              # Auswertung prüfen. Leert das Schema public: nur Wegwerf-Datenbank!
 godot --headless --path . --export-debug Android build/recycling-chaos.apk   # Android-Testdatei
 godot --headless --path . -s res://test/town.gd        # Verkehr und Wege: keine Berührungen
+godot --headless --path . -s res://test/harbor.gd      # Hafen: Schiffe und LKW berühren sich nie
 godot --path . --rendering-method gl_compatibility --resolution 390x844 -s res://test/play.gd   # spielt alle Abläufe durch
 RC_OUT=/tmp RC_SHOTS="a,0,0,1," godot --path . res://test/shots.tscn   # Bilder: Name,x,z,Zoom,Fenster
 web/build.sh                                           # Browser-Fassung nach web/dist

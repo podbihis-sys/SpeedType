@@ -27,6 +27,7 @@ var walkers := []
 var riders := []
 var sitters := []
 var boats := []
+var harbor: Harbor
 var beat := {}
 var thief: Traffic.Car
 var lamps: MultiMesh
@@ -67,7 +68,7 @@ func setup(w: int, player: String) -> void:
 	world = w; info = JSON.parse_string(FileAccess.get_file_as_string("res://models/info.json")); look_mat = _mat(w); raw_mat = _mat(5)
 	_light()
 	put("ground_%d" % w, self, raw_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; put("world_%d" % w, self, raw_mat)
-	put("mark_%d" % w, self, look_mat, Vector3(0, 0, CityMap.FRONT - CityMap.ROWS * CityMap.PITCH - 9), 1.0) # Wahrzeichen am Ende der Hauptstraße
+	put("mark_%d" % w, self, look_mat, Vector3(0, 0, CityMap.FRONT - CityMap.ROWS * CityMap.PITCH - 9), 1.0).position.y = Harbor.SEA if w == 1 else 0.0 # Wahrzeichen am Ende der Hauptstraße
 	mark = _plane(CityMap.LOT.x - 0.1, CityMap.LOT.y - 0.1, _flat("#fff3b8"), Vector3.ZERO); mark.visible = false
 	# Grundstücke
 	for i in Rules.IDS.size():
@@ -93,6 +94,7 @@ func setup(w: int, player: String) -> void:
 	heli = Node3D.new(); add_child(heli); heli.scale = Vector3.ONE * 0.85; heli.position = Vector3(20, 11, -10); put("heli", heli); rotor = put("rotor", heli, null, Vector3(0, 1.28, 0)); _siren(heli, -0.4, -0.86, 0.2)
 	plane = Node3D.new(); add_child(plane); put("plane", plane); banner = _label(plane, Vector3(-9.6, 0, 0), 110, Color("#c93524"), 0.0085, Color("#fff6e3")); banner.rotation.x = -0.75
 	for i in 8: var f := put("flame_%d" % (i % 2), self); f.visible = false; flames.append(f); var o := put("item_%s" % ["bottle", "can", "news", "cup", "jar", "canister", "can", "bottle"][i], self, null, Vector3(CityMap.TRASH[i].x, 0.06, CityMap.TRASH[i].y), 1.25); o.visible = false; waste.append(o)
+	if w == 1: harbor = Harbor.new(); add_child(harbor); harbor.setup(self)
 	if w == 3: _snow()
 	set_player(player)
 func set_player(n: String) -> void:
@@ -195,6 +197,15 @@ func top(id: String) -> Vector3:
 	if id.begins_with("deco"): var i := int(id.substr(4)); return p + Vector3(0, HEIGHT[i] if deco[i].n else 1.3, 0)
 	if id.begins_with("land"): return p + Vector3(0, 1, 0)
 	var b: Dictionary = plots[Rules.at(id)]; return p + Vector3(0, b.h, -4.4 if b.n > 0 else -0.8)
+# Was der Finger trifft: erst Gebäude und Parkteile in ihrer Höhe, dann der Boden
+func hit(from: Vector3, dir: Vector3, land: int) -> String:
+	var best := ""; var near := INF
+	for i in plots.size():
+		var b: Dictionary = plots[i]; if i / Rules.PER_LAND > land or b.n <= 0: continue
+		var q = AABB(b.p + Vector3(-5.6, 0, -7), Vector3(11.2, b.h, 5.8)).intersects_ray(from, dir); if q != null and from.distance_to(q) < near: near = from.distance_to(q); best = b.id
+	for d in deco: if d.n: for s in info.spots[d.i].slice(0, d.n): for k in [0.35, 0.7]:
+		var y: float = HEIGHT[d.i] * k; var p := from - dir * (from.y - y) / dir.y; if Vector2(p.x - s[0], p.z - s[1]).length() < 1.5 and from.distance_to(p) < near: near = from.distance_to(p); best = "deco%d" % d.i
+	return best if best else at(from - dir * from.y / dir.y, land)
 func at(p: Vector3, land: int) -> String:
 	for d in deco: for s in info.spots[d.i].slice(0, maxi(1, d.n)): if Vector2(p.x - s[0], p.z - s[1]).length() < (4.0 if d.i == 4 else 1.8): return "deco%d" % d.i
 	for i in plots.size():
@@ -214,7 +225,7 @@ func burst(pos: Vector3, colors: Array, n := 30, power := 5.0) -> void:
 # ---- Einsätze ----
 var home_smoke: CPUParticles3D
 func fire(i: int) -> Vector2:
-	blaze = info.homes[i % info.homes.size()]
+	var homes: Array = info.homes.filter(func(h): return h.x < 0 or not harbor); blaze = homes[i % homes.size()] # am Hafen steht rechts kein Haus
 	for k in 8: flames[k].visible = true; flames[k].position = Vector3(blaze.x + [-1.5, 0, 1.5, -1.5, 0, 1.5, -0.8, 0.8][k], 1.3 + (k / 3) * 1.4 if k < 6 else blaze.h + 1, blaze.z + (2.7 if k < 6 else 1.6))
 	home_smoke = _steam(self, Vector3(blaze.x, blaze.h + 1.6, blaze.z + 1.5), true); home_smoke.amount = 20; return Vector2(blaze.x - blaze.q * 3.1, blaze.z + 3.2)
 func _before(h) -> Traffic.Edge:
@@ -278,8 +289,9 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 	park.step(minf(dt, 0.1))
 	for i in 8: var q: Dictionary = walkers[i][1]; var n: Node3D = walkers[i][0]; n.visible = not q.out; n.position = Vector3(q.p.x, 0.06 + (0.0 if q.wait > 0 else absf(sin(t * 7 + i)) * 0.07), q.p.y); n.rotation.y = q.a + PI / 2
 	for i in 6: var q: Dictionary = riders[i][1]; var n: Node3D = riders[i][0]; n.visible = i < ceili(w.deco[3] / 2.0) and not q.out; n.position = Vector3(q.p.x, 0.06, q.p.y); n.rotation.y = q.a
-	for i in boats.size(): boats[i].position = Vector3(fmod(t * (0.9 + i * 0.15) + i * 14, 56) - 28, sin(t * 1.2 + i) * 0.12, CityMap.PARK_END + 10 + i * 3.4); boats[i].rotation.z = sin(t + i) * 0.05
+	for i in boats.size(): boats[i].position = Vector3(fmod(t * (0.9 + i * 0.15) + i * 14, 56) - 28, Harbor.SEA + sin(t * 1.2 + i) * 0.12, CityMap.PARK_END + 10 + i * 3.4); boats[i].rotation.z = sin(t + i) * 0.05
 	for i in 3: var s: Array = info.spots[0][i * 2]; var ry: float = s[3] if s.size() > 3 else 0.0; sitters[i].visible = w.deco[0] > i * 2; sitters[i].position = Vector3(s[0] + sin(ry) * 0.12 + 0.35 * cos(ry), 0.34, s[1] + cos(ry) * 0.12); sitters[i].rotation.y = ry
+	if harbor: harbor.step(t)
 	if snow: snow.position = Vector3(eye.x, 24, eye.z + 4)
 	if npc: npc.position.y = 0.06 + absf(sin(t * 4)) * 0.18
 	for i in 8: if waste[i].visible: waste[i].rotation.y = t * 1.5 + i
