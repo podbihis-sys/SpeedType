@@ -24,7 +24,7 @@ func run() -> void:
 	# Ziele: genau eine Belohnung
 	m.pick(""); m.w.halls.sort = 30; m._top(); var due: float = Rules.due(m.w); c = m.w.coins; m.w.auto.sort = false; m.w.prog.sort = 0.0; m._claim(); var once: float = m.w.coins - c; m._claim(); m._claim(); ok("Zielbelohnung nur einmal", once > 0 and absf(m.w.coins - c - once) < 1 and due > 0)
 	# Fortgeschritten
-	var d := {v = 3, open = 0, land = 2, coins = 5e6, halls = {}, auto = {}, name = "Sam", tour = true, quest = 14}; for id in Rules.IDS: d.halls[id] = 0 if id == "ship" else 5
+	var d := {v = 3, open = 0, land = 2, coins = 5e6, halls = {}, auto = {}, name = "Sam", tour = true, quest = 14}; for id in Rules.IDS: d.halls[id] = 0 if id == "ship" else 5 if Rules.at(id) < 12 else 0
 	await fresh(d); var used := 0; for o in m.tags.values(): if o.b.visible: used += 1
 	var over := 0; var l: Array = m.tags.values().filter(func(q): return q.b.visible); for i in l.size(): for k in i: if l[i].b.get_rect().intersects(l[k].b.get_rect()): over += 1
 	ok("Schilder sichtbar, keins überlappt (%d)" % used, used > 1 and over == 0)
@@ -35,7 +35,10 @@ func run() -> void:
 	m.open("shop"); c = m.w.coins; press("1,99"); press("Kostenlos testen"); ok("Testkauf", m.w.coins > c); m.open("")
 	m.w.land = 1; m.w.coins = 1e12; m.choose("land2"); press("Kaufen"); ok("Grundstück gekauft", m.w.land == 2 and m.picked == ""); m.choose("deco3"); press("Aufstellen"); ok("Park aufgestellt", m.w.deco[3] == 1 and m.w.land == 2); m.pick("")
 	m.w.coins = 1e12; m.choose("sort"); m.amount = 10; m._panel(); press("Ausbauen +10"); ok("10 Stufen auf einmal", m.w.halls.sort == 15); m.amount = 1; m.pick("")
+	m.w.coins = 1e12; m.w.auto.sort = true; m.pick("sort"); var pay0 := Rules.pay(m.w, "sort"); press("Filteranlage"); ok("Maschine verdoppelt", m.w.mach.sort == 1 and Rules.pay(m.w, "sort") == pay0 * 2 and m.city.plots[0].extras.size() == 1); m.pick("")
 	# Welt fertig
+	m.w.land = 4; for id in Rules.IDS: if Rules.at(id) > 11: m.w.halls[id] = 1
+	m.city.refresh(m.w); await wait(0.2)
 	m.w.coins = 1e15; m.choose("ship"); press("Bauen"); m.pick(""); await wait(0.6); ok("Pokal", m.w.medals[0] and m.N.box.visible); press("Zu den Welten"); await wait(0.1); m.w.coins = 1e15; press("2 Mio."); await wait(2.0); ok("Reise in Welt 2", m.w.world == 1 and not m.traveling); ok("Pokal bleibt", m.w.medals[0]); m.travel(0); await wait(2.0); ok("Zurück in Welt 1", m.w.world == 0 and m.w.halls.ship == 1)
 	# Besucher: jeder Auftrag, Belohnung nur einmal
 	for q in [[0, "invest"], [2, "quiz"], [5, "fire"], [8, "clean"], [11, "chase"], [14, "grow"]]:
@@ -49,6 +52,10 @@ func run() -> void:
 			else: for o in (m.city.flames if q[1] == "fire" else m.city.waste): m._collect(o)
 			await wait(0.15)
 		ok("  Belohnung", m.w.coins > c and m.visit.get("done", false)); m.meet(); m._talk(false); ok("  danach weg", m.visit.is_empty() and m.wait > 100)
+	# Zählung für die Auswertung
+	var s = m.stats; ok("Werbung gezählt", s.amount("ad_offer") >= 5 and s.amount("ad_done") == s.amount("ad_offer") and s.amount("ad_done", "Investor") == 1); ok("Kauf gezählt", s.amount("buy_done", "Handvoll Münzen") == 1 and s.d.log.any(func(e): return e.name == "buy_done" and absf(e.value - 1.99) < 0.001))
+	m.open("shop"); press("4,99"); press("Abbrechen"); ok("Abbruch gezählt", s.amount("buy_cancel", "Geldsack") == 1 and s.amount("buy_done", "Geldsack") == 0); m.open("shop"); m.w.free = 0.0; m.open("shop"); press("Ansehen"); press("Abbrechen"); ok("Werbung abgebrochen", s.amount("ad_cancel", "Gratis-Münzen") == 1)
+	ok("Tipps gezählt", s.amount("tap", "Ausbauen") > 0 and s.amount("tap", "Halle") > 0); ok("nichts zum Senden ohne Server", s.d.queue.is_empty()); m.open("stats"); await wait(0.1); ok("Auswertung", m.N.list.get_child_count() > 12 and m.N.list.get_combined_minimum_size().x <= m.N.scroll.size.x + 1); m.open("")
 	# Speichern und wieder laden
 	var t: Dictionary = Rules.tidy(JSON.parse_string(JSON.stringify(m.w, "", true, true)), m.now()); ok("Spielstand gleich", t.coins == m.w.coins and t.medals == m.w.medals and t.worlds[1] != null and t.halls == m.w.halls)
 	print("FEHLER: %d" % bad); quit(1 if bad else 0)

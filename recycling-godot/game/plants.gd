@@ -1,0 +1,29 @@
+class_name Plants
+# Aussehen und Ablauf jeder Halle: [Gebäude, Farbe, Maschine, Strecke, hinein, heraus]. Reihenfolge wie Rules.IDS.
+# In der Heimatstadt haben die ersten Hallen ihre eigenen Gebäude, dort steht null.
+const ALL := [
+	[null, null, null, null, null, ["hangar", "#19b3c9", "wash", "road", "cars", "cars"], null, null, null, null, null, null,
+		["factory", "#e9ddc4", "mixer", "belt", "bale_2", "paperroll"], ["silo", "#35c9a5", "furnace", "belt", "shards", "vase"], ["tower", "#e9442c", "robot", "belt", "tv_old", "tv_new"], ["dome", "#6fae3f", "shredder", "belt", "foodbin", "soil_sack"],
+		["factory", "#c98a55", "saw", "belt", "log", "boards"], ["tower", "#ff4f86", "laser", "belt", "clothes_old", "clothes_new"], ["hangar", "#7a5cf0", "robot", "road", "greycar", "cars"], ["yard", "#ff8f1c", "robot", "road", "bus_old", "bus_new"]],
+	[["silo", "#35b8c9", "shredder", "belt", "net", "rope"], ["factory", "#ff7a5c", "press", "belt", "tins", "bale_1"], ["silo", "#ffd34d", "mixer", "belt", "shells", "sand_sack"], ["hangar", "#2f9fe0", "wash", "road", "boat_new", "boat_new"],
+		["factory", "#ff5f7a", "robot", "belt", "barrel_mud", "buoy"], ["yard", "#1fa3c9", "crane", "road", "container_new", "container_new"], ["yard", "#a8603a", "saw", "road", "hull", "beams"], ["silo", "#4f86f0", "mixer", "belt", "barrel_oil", "barrel_clean"],
+		["hangar", "#ff8f4a", "robot", "belt", "log", "deckchair"], ["hangar", "#4fc3e4", "robot", "road", "boat_old", "boat_new"], ["dome", "#35c9a5", "furnace", "belt", "shards", "vase"], ["factory", "#ff9ec2", "laser", "belt", "pellet_sack", "surfboard"],
+		["yard", "#ffbf1f", "laser", "road", "container_old", "container_new"], ["factory", "#e9442c", "robot", "belt", "engine_old", "engine_new"], ["dome", "#ff6f9c", "mixer", "belt", "rock", "coral"], ["silo", "#22b8f0", "mixer", "belt", "barrel_mud", "barrel_clean"],
+		["tower", "#ff4f6a", "robot", "belt", "beams", "lamp"], ["hangar", "#7a5cf0", "press", "road", "container_old", "beams"], ["yard", "#ffd02e", "robot", "road", "hull", "sub"], ["tower", "#ffffff", "crane", "road", "boat_new", "boat_new"]],
+	[["yard", "#e0703a", "crane", "road", "wreck", "wreck"], ["factory", "#ffbf1f", "press", "road", "wreck", "bale_1"], ["silo", "#5b6b7b", "furnace", "belt", "tire_old", "tire_new"], ["hangar", "#2f9fe0", "wash", "road", "cars", "cars"],
+		["factory", "#c94f3a", "robot", "belt", "engine_old", "engine_new"], ["tower", "#4fb3b0", "saw", "belt", "beams", "rim"], ["dome", "#5fb0d0", "furnace", "belt", "shards", "windscreen"], ["hangar", "#d9484f", "laser", "road", "greycar", "cars"],
+		["silo", "#3f9e8f", "mixer", "belt", "barrel_oil", "barrel_fuel"], ["factory", "#6fae3f", "robot", "belt", "battery_old", "battery_new"], ["hangar", "#a35bff", "robot", "road", "wreck", "greycar"], ["yard", "#7a5548", "shredder", "road", "wreck", "beams"],
+		["yard", "#c7c0b0", "saw", "road", "plane_old", "beams"], ["hangar", "#ff8f1c", "robot", "road", "bus_old", "bus_new"], ["factory", "#f7c62e", "robot", "road", "greycar", "buggy"], ["hangar", "#19b3c9", "wash", "road", "trucks", "trucks"],
+		["dome", "#1c4fa8", "laser", "belt", "solar_old", "solar_new"], ["tower", "#e9442c", "robot", "road", "wreck", "racer"], ["silo", "#e8a04a", "furnace", "belt", "chips", "gold"], ["tower", "#23b567", "laser", "road", "greycar", "ecar"]],
+	[["hangar", "#a8503a", "saw", "belt", "log", "boards"], ["factory", "#d9a13a", "press", "belt", "boxes", "bale_2"], ["silo", "#3b6fb0", "mixer", "belt", "bale_2", "paperroll"], ["hangar", "#2f86ea", "wash", "road", "snowmobile", "snowmobile"],
+		["dome", "#b8323c", "furnace", "belt", "barrel_oil", "candle"], ["factory", "#2f7d63", "robot", "belt", "boards", "sled"], ["tower", "#ff9ec2", "robot", "belt", "bear_old", "bear_new"], ["silo", "#c98a55", "shredder", "belt", "log", "pellet_sack"],
+		["dome", "#8a4f7d", "furnace", "belt", "shards", "bauble"], ["factory", "#e9442c", "laser", "belt", "clothes_old", "clothes_new"], ["hangar", "#4fc3e4", "robot", "belt", "boards", "skis"], ["yard", "#6b7a8c", "shredder", "belt", "fridge", "beams"],
+		["yard", "#6fae3f", "shredder", "belt", "tree_old", "soil_sack"], ["factory", "#23b567", "robot", "belt", "tins", "train"], ["tower", "#d3903f", "saw", "belt", "boards", "horse"], ["hangar", "#7a5cf0", "robot", "road", "engine_old", "snowmobile"],
+		["tower", "#6fb7dc", "robot", "belt", "tv_old", "tv_new"], ["hangar", "#19b3c9", "wash", "road", "cars", "cars"], ["factory", "#ff4f6a", "laser", "belt", "boxes", "presents"], ["yard", "#f0a53a", "crane", "road", "presents", "presents"]],
+	[["yard", "#7a6cf0", "crane", "road", "sat_old", "sat_old"], ["factory", "#ff6f9c", "press", "road", "sat_old", "bale_1"], ["silo", "#8f93a8", "shredder", "belt", "rock", "sand_sack"], ["hangar", "#35b8d9", "wash", "road", "rover", "rover"],
+		["dome", "#a35bff", "laser", "belt", "rock", "crystal"], ["tower", "#ffc94a", "robot", "road", "sat_old", "sat_new"], ["dome", "#5fe0d0", "mixer", "belt", "rock", "oxygen"], ["hangar", "#1c4fa8", "laser", "belt", "solar_old", "solar_new"],
+		["factory", "#ff7a4a", "robot", "belt", "clothes_old", "suit"], ["tower", "#23b567", "laser", "belt", "tv_old", "chips"], ["hangar", "#ff5fc0", "robot", "belt", "chips", "android"], ["factory", "#ff8f1c", "robot", "road", "beams", "rover"],
+		["yard", "#e9442c", "saw", "road", "rocket_old", "beams"], ["silo", "#ffbf1f", "mixer", "belt", "barrel_mud", "barrel_fuel"], ["factory", "#6fae3f", "robot", "belt", "battery_old", "battery_new"], ["dome", "#48d276", "shredder", "belt", "foodbin", "soil_sack"],
+		["silo", "#ffd02e", "furnace", "belt", "chips", "gold"], ["tower", "#4b5bd6", "laser", "belt", "beams", "telescope"], ["yard", "#ff4f6a", "robot", "road", "rocket_old", "rocket_new"], ["dome", "#c0c8e8", "robot", "road", "beams", "station"]],
+]
+const STOPS := ["press", "saw", "robot", "crane"] # hier halten die Teile unter der Maschine an

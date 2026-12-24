@@ -67,21 +67,22 @@ func setup(w: int, player: String) -> void:
 	world = w; info = JSON.parse_string(FileAccess.get_file_as_string("res://models/info.json")); look_mat = _mat(w); raw_mat = _mat(5)
 	_light()
 	put("ground_%d" % w, self, raw_mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; put("world_%d" % w, self, raw_mat)
+	put("mark_%d" % w, self, look_mat, Vector3(0, 0, CityMap.FRONT - CityMap.ROWS * CityMap.PITCH - 9), 1.0) # Wahrzeichen am Ende der Hauptstraße
 	mark = _plane(CityMap.LOT.x - 0.1, CityMap.LOT.y - 0.1, _flat("#fff3b8"), Vector3.ZERO); mark.visible = false
 	# Grundstücke
-	for i in 12:
+	for i in Rules.IDS.size():
 		var p := CityMap.lot(i); var g := Node3D.new(); add_child(g); g.position = p
 		var pads := []
 		for k in 2:
 			var c: Color = preload("res://models/palette.png").get_image().get_pixel(int(info.pads[w][k]), 5); var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = 0.95; m.albedo_texture = preload("res://models/grain.png"); m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3.ONE * 0.12
 			pads.append(_plane(CityMap.LOT.x - 0.7, CityMap.LOT.y - 0.7, m, p + Vector3(0, 0.045, -0.5)))
-		plots.append({id = Rules.IDS[i], p = p, g = g, pads = pads, empty = put("empty", self, null, p), wild = put("wild_0", self, null, p, 1.0, i * PI), n = -1, pop = 1.0, h = 1.6, phase = randf(), items = [], bots = [], belt = null})
+		plots.append({id = Rules.IDS[i], p = p, g = g, pads = pads, empty = put("empty", self, null, p), wild = put("wild_0", self, null, p, 1.0, i * PI), n = -1, pop = 1.0, h = 1.6, phase = randf(), items = [], bots = [], belt = null, plant = null, extras = [], m = 0})
 	for i in 10: deco.append({i = i, list = [], key = "", n = 0, pop = 1.0, spin = []})
 	# Schild am Parktor und Banner
 	sign_label = _label(self, Vector3(0, 3.5, 10.12), 96, Color.WHITE, 0.0092)
 	# Verkehr
-	for i in 7: _drive("car_%d" % i, 2.1, 3.6 + randf() * 0.8)
-	for i in 4: _drive("bike_%d" % i, 1.7, 2.7)
+	for i in 11: _drive("car_%d" % (i % 7), 2.1, 3.6 + randf() * 0.8)
+	for i in 6: _drive("bike_%d" % (i % 4), 1.7, 2.7)
 	for q in [["police", 2.1, 3.8, -0.1, 1.14, 0.24], ["fireTruck", 3.4, 3.2, 1.1, 1.62, 0.32], ["ambulance", 2.5, 3.6, 0.5, 1.5, 0.3]]:
 		var c := _drive(q[0], q[1], q[2]); beat[q[0]] = c; if c: _siren(c.node, q[3], q[4], q[5])
 	_lights()
@@ -134,8 +135,10 @@ func _lights() -> void:
 # ---- Hallen und Parkteile nach Spielstand ----
 func _build(b: Dictionary, n: int) -> void:
 	for c in b.g.get_children(): c.queue_free()
-	b.n = n; b.items = []; b.bots = []; b.belt = null; if not n: b.h = 1.6; return
-	var i := Rules.at(b.id); put("hall_%s_%d" % [b.id, n], b.g); blob(b.g, Vector2(13, 8.4), 0.09, 0.45, 2.6, -4.2)
+	b.n = n; b.items = []; b.bots = []; b.belt = null; b.plant = null; b.extras = []; if not n: b.h = 1.6; return
+	_extras(b)
+	var i := Rules.at(b.id); if Plants.ALL[world][i]: var p := Plant.new(); b.g.add_child(p); p.setup(self, b.id, n); b.plant = p; b.h = 5.0; return
+	put("hall_%s_%d" % [b.id, n], b.g); blob(b.g, Vector2(13, 8.4), 0.09, 0.45, 2.6, -4.2)
 	var y := Node3D.new(); b.g.add_child(y); y.scale = Vector3.ONE * S; y.position.z = 0.7
 	match b.id:
 		"press": for k in n * 3: put("bale_%d" % (k % 4), y, null, Vector3(-2.7 + (k % 6) * 1.02, 0.42 + (k / 6) * 0.8, 1.6 + (k % 2) * 0.1), 0.95, 0.06 * (k % 3))
@@ -148,6 +151,11 @@ func _build(b: Dictionary, n: int) -> void:
 	for x in [-1.4, 2.9]: var a := Node3D.new(); b.g.add_child(a); a.position = Vector3(x, 0.1, -1.72) + Vector3(0, 0.08, 2.4) * 0; a.scale = Vector3.ONE * 0.85; a.rotation.y = PI; put("arm_base", a); var h := put("arm_top", a, null, Vector3(0, 0.3, 0)); b.bots.append([a, h])
 	b.h = 4.4 + n * 0.72 if b.id == "rack" else 4.6
 	for s in (info.steam.get(b.id, []) as Array).slice(0, ceili(n / 2.0) if b.id == "power" else n): _steam(b.g, Vector3(s[0] * S, s[1] * S, (1.2 if b.id == "melt" else 0.7) + s[2] * S))
+# Zugekaufte Maschinen stehen vorn auf dem Grundstück
+func _extras(b: Dictionary) -> void:
+	for o in b.extras: o[0].queue_free()
+	b.extras = []
+	for k in b.m: var o := Node3D.new(); b.g.add_child(o); o.position = Vector3([4.7, -4.7, 0.0][k], 0.05, 4.6); put("e_%d" % k, o); blob(o, Vector2(2.4, 2.2), 0.02, 0.4, 0.8); b.extras.append([o, put("e_%d_move" % k, o, null, [Vector3(0, 1.1, 0.5), Vector3(0, 1, 0), Vector3(0, 3.05, 0)][k])])
 func _steam(parent: Node3D, pos: Vector3, dark := false) -> CPUParticles3D:
 	var p := CPUParticles3D.new(); p.amount = 9; p.lifetime = 3.2; p.preprocess = 3; p.direction = Vector3(0.35, 1, 0); p.spread = 8; p.gravity = Vector3.ZERO; p.initial_velocity_min = 0.8; p.initial_velocity_max = 1.2; p.scale_amount_min = 1.2; p.scale_amount_max = 1.9
 	var c := Curve.new(); c.add_point(Vector2(0, 0.35)); c.add_point(Vector2(1, 1)); p.scale_amount_curve = c; var g := Gradient.new(); var b := Color("#59525f") if dark else Color.WHITE; g.set_color(0, Color(b, 0.75)); g.set_color(1, Color(b, 0)); p.color_ramp = g
@@ -164,9 +172,10 @@ func _plant(d: Dictionary, n: int) -> void:
 		if d.i == 7: var v: Array = info.spin[str(style)]; d.spin.append(put("spin_%d" % style, o, null, Vector3(v[0], v[1], v[2])))
 func refresh(w: Dictionary, fresh := "") -> void:
 	for i in 10: var d: Dictionary = deco[i]; var was: String = d.key; _plant(d, w.deco[i]); if fresh == "deco%d" % i: d.pop = 0.35 if was == d.key else 0.0
-	for i in 12:
+	for i in plots.size():
 		var b: Dictionary = plots[i]; var own: bool = i < (w.land + 1) * Rules.PER_LAND; var n := Rules.look(w.halls[b.id]); var was: int = b.n
-		if b.n != n: _build(b, n)
+		var mach: int = w.mach[b.id]; if b.n != n: b.m = mach; _build(b, n)
+		elif b.m != mach: b.m = mach; _extras(b)
 		b.g.visible = own and n > 0; b.empty.visible = own and not n; b.wild.visible = not own; b.pads[0].visible = own; b.pads[1].visible = not own; if fresh == b.id: b.pop = 0.35 if was == n else 0.0
 	while fleet < w.trucks + 1:
 		if not _drive("truck_%d" % ((fleet + 2) % 5), 3.2, 3.1): break
@@ -188,7 +197,7 @@ func top(id: String) -> Vector3:
 	var b: Dictionary = plots[Rules.at(id)]; return p + Vector3(0, b.h, -4.4 if b.n > 0 else -0.8)
 func at(p: Vector3, land: int) -> String:
 	for d in deco: for s in info.spots[d.i].slice(0, maxi(1, d.n)): if Vector2(p.x - s[0], p.z - s[1]).length() < (4.0 if d.i == 4 else 1.8): return "deco%d" % d.i
-	for i in 12:
+	for i in plots.size():
 		var q: Vector3 = plots[i].p; if absf(p.x - q.x) >= CityMap.LOT.x / 2 or absf(p.z - q.z + 0.5) >= CityMap.LOT.y / 2: continue
 		var l := i / Rules.PER_LAND; return plots[i].id if l <= land else "land%d" % l if l == land + 1 else ""
 	return ""
@@ -236,7 +245,15 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 		if not b.g.visible: continue
 		if b.pop < 1: b.pop = minf(1, b.pop + dt * 1.5); var q: float = sin(b.pop * 15) * (1 - b.pop) * 0.3; b.g.scale = Vector3(1 - q * 0.3, maxf(0.01, minf(1, b.pop * 3.2) * (1 + q)), 1 - q * 0.3)
 		if absf(b.p.z - eye.z) > 45: continue
-		var auto: bool = w.auto[b.id]; var run: bool = auto or w.prog[b.id] > 0; if run: b.phase = fmod(b.phase + dt * 0.15, 1); b.belt.set_shader_parameter("shift", fmod(b.phase * 200 / 10.2 , 1.0))
+		var auto: bool = w.auto[b.id]; var run: bool = auto or w.prog[b.id] > 0; if run:
+			for k in b.extras.size():
+				var o: Node3D = b.extras[k][1]
+				match k:
+					0: o.rotation.z -= dt * 3
+					1: o.position.y = 1 + absf(sin(t * 5)) * 0.35
+					2: o.rotation.y += dt * 2.5
+		if b.plant: b.plant.step(dt, run, auto); continue
+		if run: b.phase = fmod(b.phase + dt * 0.15, 1); b.belt.set_shader_parameter("shift", fmod(b.phase * 200 / 10.2 , 1.0))
 		var grab := 0.0
 		for k in 5:
 			var u := fmod(b.phase + k / 5.0, 1); var bx: float = BIN_X[ITEMS[k][1]]; var q: float = (u - (bx + 5) / 10) / 0.07; var o: Node3D = b.items[k]; o.visible = q < 1 and u > 0.05

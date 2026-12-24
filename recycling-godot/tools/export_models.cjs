@@ -2,12 +2,12 @@
 // Jeder Punkt speichert statt einer Farbe nur eine Farbnummer. So kann Godot die Farben je Welt tauschen.
 const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '../../recycling-chaos'), out = path.join(__dirname, 'raw'); fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, '.gdignore'), '');
-const ty = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css' };
-const srv = http.createServer((q, r) => fs.readFile(path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': ty[path.extname(q.url)] || 'text/html' }); r.end(d); })).listen(0);
+const ty = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css' };
+const srv = http.createServer((q, r) => fs.readFile(q.url.startsWith('/plants.mjs') ? path.join(__dirname, 'plants.mjs') : path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': ty[path.extname(q.url)] || 'text/html' }); r.end(d); })).listen(0);
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 300, height: 300 } });
   p.on('pageerror', (e) => console.log('FEHLER', e.message));
-  await p.addInitScript(() => localStorage.setItem('recycling-chaos', JSON.stringify({ v: 3, tour: true, name: 'A' })));
+  await p.addInitScript(() => { globalThis.__rows = 10; localStorage.setItem('recycling-chaos', JSON.stringify({ v: 3, tour: true, name: 'A' })); });
   await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForSelector('#site:not([hidden])');
   const r = await p.evaluate(async () => {
     const THREE = await import('three'), { THEMES } = await import('./themes.js'), { createSite, arm } = await import('./site.js'), M = await import('./models.js'), C = await import('./city.js'), { makeDeco } = await import('./deco.js'), map = await import('./map.js'), J = await import('./jobs.js'), I = window.Idle;
@@ -38,6 +38,13 @@ const srv = http.createServer((q, r) => fs.readFile(path.join(root, q.url === '/
     I.LOOKS.forEach((n, l) => { site.refresh(fresh({ halls: all(n) })); site.plots.forEach((b) => { grab(`hall_${b.id}_${l + 1}`, b.g, { skip: [...b.items, b.worker, ...b.bots, ...(['press', 'depot', 'bench', 'bike'].includes(b.id) ? b.g.children[1].children.slice(b.g.children[1].children[0]?.userData.shared || ['bike'].includes(b.id) ? 0 : 1) : [])] }); }); });
     const steam = Object.fromEntries(site.plots.filter((b) => b.steam.length).map((b) => [b.id, b.steam]));
     ['plastic', 'metal', 'paper', 'glass'].forEach((k, i) => grab(`bale_${i}`, M.cube(k))); grab('yard_bench', M.GIFTS[0].make()); grab('yard_bike', M.GIFTS[3].make());
+    // ---- Neue Hallen, Maschinen und Teile ----
+    const X = await import('./plants.mjs');
+    for (const [k, [skin, parts]] of Object.entries(X.ITEMS)) grab(`x_${k}`, M.mesh(parts, skin));
+    for (const [k, f] of Object.entries(X.HOUSES)) for (let l = 1; l <= 5; l++) grab(`h_${k}_${l}`, M.mesh(f(l), 'gloss'));
+    for (const [k, [still, moves]] of Object.entries(X.MACHINES)) { grab(`m_${k}`, M.mesh(still, 'gloss')); for (const q in moves) grab(`m_${k}_${q}`, M.mesh(moves[q], 'gloss')); }
+    X.EXTRAS.forEach(([a, b], i) => { grab(`e_${i}`, M.mesh(a, 'gloss')); grab(`e_${i}_move`, M.mesh(b, 'gloss')); }); for (const k in X.LINES) grab(`line_${k}`, M.mesh(X.LINES[k], 'matte')); X.MARKS.forEach((f, i) => grab(`mark_${i}`, M.mesh(f(), 'gloss')));
+    for (const k of ['battery', 'yogurt', 'cash', 'tin', 'lid', 'box']) grab(`item_${k}`, M.item(k));
     grab('empty', site.plots[0].empty, { hidden: true }); site.plots.slice(0, 4).forEach((b, i) => grab(`wild_${i}`, b.wild, { hidden: true }));
     // ---- Parkteile ----
     for (let i = 0; i < 10; i++) for (let s = 1; s <= 4; s++) { if (i === 2) continue; const o = makeDeco(i, s), spin = o.userData.spin; grab(`deco_${i}_${s}`, o, { skip: spin ? [spin] : [] }); if (spin) { grab(`spin_${s}`, spin); spin.updateWorldMatrix(true, false); (window.__sp ||= {})[s] = spin.getWorldPosition(new THREE.Vector3()).toArray(); } }

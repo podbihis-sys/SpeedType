@@ -89,7 +89,7 @@ function buildSite(environment, shadows, save, look3d) {
   const TOP = LINES[ROWS], midZ = (TOP + PARK_END) / 2, longZ = PARK_END - TOP;
 
   // ---- Boden und Straßen ----
-  flat(320, 320, look3d.ground, 0, -0.08, -30);
+  const more = -91.8 - TOP; flat(320, 320 + more, look3d.ground, 0, -0.08, -30 - more / 2);
   const tar = look3d.tar, road = [], line = [], dash = (x, z, along) => line.push([cube(along ? 0.9 : 0.1, 0.02, along ? 0.1 : 0.9), '#ffffff', [x, 0.05, z]]);
   for (const x of COLS) { const l = x ? longZ : FRONT - TOP, z = x ? midZ : (FRONT + TOP) / 2; road.push([cube(STREET + 0.9, 0.04, l + STREET + 0.9), look3d.walk, [x, -0.015, z]], [cube(STREET, 0.05, l + STREET), tar, [x, 0.005, z]]); }
   for (const z of LINES) road.push([cube(130, 0.04, STREET + 0.9), look3d.walk, [0, -0.012, z]], [cube(130, 0.05, STREET), tar, [0, 0.008, z]]);
@@ -122,7 +122,7 @@ function buildSite(environment, shadows, save, look3d) {
   if (look3d.snow || look3d.roof === 'flat') for (let i = 0; i < 16; i++) tree((i % 2 ? 1 : -1) * (12 + rnd(i) * 17), PARK_END + 6 + rnd(i + 5) * 24, 0.9 + rnd(i + 2) * 0.6, i + 1);
   if (!south) for (let i = 0; i < 26; i++) tree((rnd(i + 11) - 0.5) * 80, PARK_END + 11 + rnd(i + 70) * 12, 1 + rnd(i + 40) * 0.6, i);
   still(town);
-  const hill = mesh([[-34, -122, 26, 12], [6, -130, 34, 15], [44, -124, 28, 13]].map(([x, z, a, h], i) => [ball(1, 28), look3d.hill[i], [x, -0.5, z], [0, 0, 0], [a, h, a * 0.6]]), 'matte'); hill.castShadow = false; scene.add(hill);
+  const hill = mesh([[-34, TOP - 30.2, 26, 12], [6, TOP - 38.2, 34, 15], [44, TOP - 32.2, 28, 13]].map(([x, z, a, h], i) => [ball(1, 28), look3d.hill[i], [x, -0.5, z], [0, 0, 0], [a, h, a * 0.6]]), 'matte'); hill.castShadow = false; scene.add(hill);
 
   // ---- Stadtpark ----
   flat(27.4, PARK_END - FRONT - 4.2, look3d.grass, 0, 0.02, (PARK_END + FRONT) / 2);

@@ -13,7 +13,7 @@ func _init():
 		var hex: String = pal[i]
 		for r in 6:
 			var c := hex; if r < 5: c = info.themes[r].swap.get(hex, hex)
-			if hex.begins_with("#0100"): var h := ("0x" + hex.substr(5)).hex_to_int() - 16; c = info.themes[r].halls[h] if r < 5 and r > 0 else HALLS[h]
+			if hex.begins_with("#0100") and hex != "#01002f": var h := ("0x" + hex.substr(5)).hex_to_int() - 16; c = info.themes[r].halls[h] if r < 5 and r > 0 else HALLS[h]
 			img.set_pixel(i, r, Color(c))
 	img.save_png("res://models/palette.png")
 	var grass := {}; for t in info.themes: grass[t.grass] = 8.0; grass[t.ground] = 9.0
@@ -33,5 +33,5 @@ func _init():
 		var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, null, "", Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if not m[0].begins_with("world") and not m[0].begins_with("ground") else 0)
 		if n > 900 and not m[0].begins_with("world"): im.generate_lods(35, 0, [])
 		var mesh := im.get_mesh(); ResourceSaver.save(mesh, "res://models/%s.res" % m[0], ResourceSaver.FLAG_COMPRESS); total += n
-	info.erase("meshes"); info.erase("palette"); info.pads = info.themes.map(func(t): return [pal.find(t.pad), pal.find(t.wild)]); for t in info.themes: t.erase("swap"); t.erase("halls")
+	info.wall = pal.find("#01002f"); info.erase("meshes"); info.erase("palette"); info.pads = info.themes.map(func(t): return [pal.find(t.pad), pal.find(t.wild)]); for t in info.themes: t.erase("swap"); t.erase("halls")
 	var o := FileAccess.open("res://models/info.json", FileAccess.WRITE); o.store_string(JSON.stringify(info)); print("fertig, Punkte: ", total); quit()

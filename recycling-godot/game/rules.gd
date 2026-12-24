@@ -1,13 +1,15 @@
 class_name Rules
 # Spielregeln ohne Anzeige: Hallen, Automaten, Park, Welten, Ziele, Nebenaufgaben. w ist der Spielstand (Dictionary).
 # Zeiten in Millisekunden, gleiches Format wie idle.js der Browser-Fassung.
-const IDS := ["sort", "press", "rack", "depot", "shred", "wash", "melt", "bench", "bike", "robot", "power", "ship"]
-const COST := [8.0, 120.0, 1500.0, 18000.0, 240000.0, 3.2e6, 4.4e7, 6e8, 9e9, 1.4e11, 2.2e12, 3.5e13]
-const PAY := [1.0, 7.0, 40.0, 260.0, 1500.0, 9000.0, 55000.0, 340000.0, 2.3e6, 1.6e7, 1.1e8, 8e8]
-const TIME := [1.5, 3.0, 5.0, 8.0, 12.0, 16.0, 22.0, 30.0, 40.0, 50.0, 60.0, 75.0]
+const IDS := ["sort", "press", "rack", "depot", "shred", "wash", "melt", "bench", "bike", "robot", "power", "ship", "h13", "h14", "h15", "h16", "h17", "h18", "h19", "h20"]
+const COST := [8.0, 120.0, 1500.0, 18000.0, 240000.0, 3.2e6, 4.4e7, 6e8, 9e9, 1.4e11, 2.2e12, 3.5e13, 4e13, 2e14, 1e15, 4.5e15, 2e16, 9e16, 4e17, 1.8e18]
+const PAY := [1.0, 7.0, 40.0, 260.0, 1500.0, 9000.0, 55000.0, 340000.0, 2.3e6, 1.6e7, 1.1e8, 8e8, 1.5e10, 7e10, 3.3e11, 1.5e12, 7e12, 3.3e13, 1.6e14, 7.5e14]
+const TIME := [1.5, 3.0, 5.0, 8.0, 12.0, 16.0, 22.0, 30.0, 40.0, 50.0, 60.0, 75.0, 75.0, 80.0, 80.0, 85.0, 85.0, 90.0, 90.0, 90.0]
 const GROW := 1.14
 const PER_LAND := 4
-const LANDS := [0.0, 9e4, 2.5e9]
+const LANDS := [0.0, 9e4, 2.5e9, 1e13, 8e15]
+# Maschinen zum Dazukaufen: Name, Preis als Vielfaches des Hallenpreises. Jede verdoppelt den Verdienst ihrer Halle.
+const MACH := [["Filteranlage", 60.0], ["Turbomotor", 4000.0], ["Steuerturm", 3e5]]
 const MILES := [10, 25, 50, 100, 150, 200, 300, 400, 500]
 const LOOKS := [1, 10, 25, 50, 100]
 const TRUCKS := [0.0, 5e3, 1e6, 3e8, 2e11]
@@ -22,17 +24,17 @@ const BOOST_MAX := 8.0
 const MEDAL := 0.5
 const SIDE_WAIT := 4 * 3600e3
 const WORLDS := [
-	{name = "Heimatstadt", cost = 0.0, perk = "Hier fing alles an", halls = ["Sortierhalle", "Presshalle", "Hochregallager", "LKW-Depot", "Schredderhalle", "Waschanlage", "Gießerei", "Bankfabrik", "Fahrradfabrik", "Roboterhalle", "Kraftwerk", "Versandzentrum"]},
-	{name = "Strandbucht", cost = 2e6, perk = "Jeder LKW bringt +50 % statt +25 %", halls = ["Strandreinigung", "Dosenpresse", "Muschellager", "Bootsdepot", "Netzschredder", "Salzwäsche", "Glasbläserei", "Liegestuhlfabrik", "Surfbrettwerk", "Roboterhalle", "Wellenkraftwerk", "Hafenversand"]},
-	{name = "Wüstenoase", cost = 5e7, perk = "Automaten kosten nur die Hälfte", halls = ["Schrottsammler", "Blechpresse", "Containerlager", "Truck-Depot", "Reifenschredder", "Sandwäsche", "Metallgießerei", "Zeltfabrik", "Buggywerk", "Roboterhalle", "Solarkraftwerk", "Karawanenversand"]},
-	{name = "Winterdorf", cost = 2e9, perk = "Der Park bringt +6 % statt +3 %", halls = ["Sortierhütte", "Kartonpresse", "Geschenklager", "Schlittendepot", "Holzschredder", "Schmelzwasserwerk", "Kerzengießerei", "Skifabrik", "Schlittenwerk", "Roboterhalle", "Erdwärmewerk", "Geschenkversand"]},
-	{name = "Mondbasis", cost = 1e11, perk = "Verdient 6 statt 2 Stunden ohne dich", halls = ["Schrottstation", "Satellitenpresse", "Modullager", "Raketendepot", "Trümmerschredder", "Staubwäsche", "Sternenschmelze", "Raumanzugfabrik", "Mondautowerk", "Roboterhalle", "Fusionskraftwerk", "Planetenversand"]},
+	{name = "Heimatstadt", cost = 0.0, perk = "Hier fing alles an", halls = ["Sortierhalle", "Presshalle", "Hochregallager", "LKW-Depot", "Schredderhalle", "Autowaschstraße", "Gießerei", "Bankfabrik", "Fahrradfabrik", "Roboterhalle", "Kraftwerk", "Versandzentrum", "Papierfabrik", "Glashütte", "Elektrowerkstatt", "Kompostwerk", "Sägewerk", "Kleiderfabrik", "Autowerkstatt", "Buswerkstatt"]},
+	{name = "Hafenbucht", cost = 2e6, perk = "Jeder LKW bringt +50 % statt +25 %", halls = ["Netzschredder", "Dosenpresse", "Muschelmühle", "Bootswäsche", "Bojenwerk", "Containerhafen", "Schiffsabbruch", "Ölabscheider", "Liegestuhlwerk", "Bootswerft", "Glasbläserei", "Surfbrettwerk", "Containerlack", "Motorenwerk", "Korallenzucht", "Klärwerk", "Leuchtturmwerk", "Stahlpresse", "U-Boot-Werft", "Jachthafen"]},
+	{name = "Schrottwüste", cost = 5e7, perk = "Automaten kosten nur die Hälfte", halls = ["Schrottplatz", "Autopresse", "Reifenwerk", "Autowaschstraße", "Motorenwerk", "Felgenschmiede", "Scheibenwerk", "Lackiererei", "Altölwerk", "Batteriewerk", "Karosseriewerk", "Autoschredder", "Flugzeugfriedhof", "Buswerkstatt", "Buggywerk", "LKW-Wäsche", "Solarwerk", "Rennwagenwerk", "Goldschmelze", "E-Auto-Werk"]},
+	{name = "Weihnachtsdorf", cost = 2e9, perk = "Der Park bringt +6 % statt +3 %", halls = ["Sägewerk", "Kartonpresse", "Papierfabrik", "Schneemobilwäsche", "Kerzengießerei", "Schlittenwerk", "Teddyklinik", "Pelletwerk", "Kugelbläserei", "Pulloverfabrik", "Skifabrik", "Kühlschrankwerk", "Baumhäckselei", "Modellbahnwerk", "Schaukelpferdwerk", "Schneemobilwerk", "Fernsehwerkstatt", "Autowaschstraße", "Geschenkfabrik", "Geschenkhafen"]},
+	{name = "Mondbasis", cost = 1e11, perk = "Verdient 6 statt 2 Stunden ohne dich", halls = ["Satellitenfang", "Trümmerpresse", "Mondsteinmühle", "Roverwäsche", "Kristallschliff", "Satellitenwerk", "Sauerstoffwerk", "Solarwerk", "Raumanzugwerk", "Chipfabrik", "Androidenwerk", "Roverwerk", "Raketenabbruch", "Treibstoffwerk", "Akkuwerk", "Mondgarten", "Goldschmelze", "Teleskopwerk", "Raketenwerft", "Raumstationswerft"]},
 ]
-const OWN := ["coins", "earned", "land", "halls", "auto", "prog", "deco", "trucks", "night", "quest", "questFor", "questN", "since"]
+const OWN := ["coins", "earned", "land", "halls", "auto", "mach", "prog", "deco", "trucks", "night", "quest", "questFor", "questN", "since"]
 # Art, Anzahl, Text. Die Sonderschicht gibt es in dieser Fassung noch nicht, deshalb fehlt sie hier.
 const SIDE := [["hall", 15, "Baue 15 Hallen-Stufen"], ["deco", 2, "Verschönere den Park 2-mal"], ["invest", 1, "Nimm das Angebot eines Investors an"], ["earn", 0, "Verdiene Münzen"], ["ad", 2, "Schau 2 Werbevideos"], ["help", 1, "Hilf jemandem in der Stadt"], ["hall", 40, "Baue 40 Hallen-Stufen"], ["travel", 1, "Besuche eine andere Welt"], ["tap", 20, "Starte Hallen 20-mal von Hand"], ["deco", 4, "Verschönere den Park 4-mal"], ["quest", 2, "Erfülle 2 Ziele"]]
 # Ziele: [wohin, Art, Bezug, Anzahl, Text]
-const QUESTS := [["sort", "earned", "", 1, "Tippe auf deine erste Halle"], ["sort", "hall", "sort", 5, ""], ["sort", "auto", "sort", 1, "Kaufe den ersten Automaten"], ["press", "hall", "press", 1, ""], ["sort", "hall", "sort", 10, ""], ["press", "auto", "press", 1, "Automat für die zweite Halle"], ["deco0", "deco", "0", 5, "Verbessere die Parkbank auf Stufe 5"], ["rack", "hall", "rack", 1, ""], ["press", "hall", "press", 25, ""], ["depot", "hall", "depot", 1, ""], ["team", "trucks", "", 1, "Kaufe einen zweiten LKW"], ["deco1", "deco", "1", 5, "Verbessere die Laterne auf Stufe 5"], ["land", "land", "", 1, "Kaufe das zweite Grundstück"], ["shred", "hall", "shred", 1, ""], ["shred", "hall", "shred", 10, ""], ["wash", "hall", "wash", 1, ""], ["world", "open", "", 1, "Entdecke die Strandbucht"]]
+const QUESTS := [["sort", "earned", "", 1, "Tippe auf deine erste Halle"], ["sort", "hall", "sort", 5, ""], ["sort", "auto", "sort", 1, "Kaufe den ersten Automaten"], ["press", "hall", "press", 1, ""], ["sort", "hall", "sort", 10, ""], ["press", "auto", "press", 1, "Automat für die zweite Halle"], ["deco0", "deco", "0", 5, "Verbessere die Parkbank auf Stufe 5"], ["rack", "hall", "rack", 1, ""], ["press", "hall", "press", 25, ""], ["depot", "hall", "depot", 1, ""], ["team", "trucks", "", 1, "Kaufe einen zweiten LKW"], ["deco1", "deco", "1", 5, "Verbessere die Laterne auf Stufe 5"], ["land", "land", "", 1, "Kaufe das zweite Grundstück"], ["shred", "hall", "shred", 1, ""], ["shred", "hall", "shred", 10, ""], ["wash", "hall", "wash", 1, ""], ["world", "open", "", 1, "Entdecke die Hafenbucht"]]
 
 static func at(id: String) -> int: return IDS.find(id)
 static func land_of(id: String) -> int: return at(id) / PER_LAND
@@ -50,7 +52,7 @@ static func deco_step(w) -> float: return 0.06 if w.world == 3 else 0.03
 static func deco_bonus(w) -> float: return deco_step(w) * w.deco.reduce(func(a, b): return a + b, 0)
 static func mult(w) -> float: return (1 + (0.5 if w.world == 1 else 0.25) * w.trucks) * (1 + deco_bonus(w)) * (1 + MEDAL * w.medals.count(true))
 static func boosted(w, now: float) -> bool: return now < w.boost
-static func pay(w, id: String) -> float: return PAY[at(id)] * w.halls[id] * 2.0 ** count(MILES, w.halls[id]) * mult(w)
+static func pay(w, id: String) -> float: return PAY[at(id)] * w.halls[id] * 2.0 ** (count(MILES, w.halls[id]) + w.mach[id]) * mult(w)
 static func rate(w, auto := true) -> float:
 	var a := 0.0
 	for i in IDS.size(): if w.halls[IDS[i]] and (not auto or w.auto[IDS[i]]): a += pay(w, IDS[i]) / TIME[i]
@@ -81,6 +83,7 @@ static func price(w, type: String, id := "", k := 1) -> float:
 	match type:
 		"hall": return cost(at(id), w.halls[id], k) if at(id) >= 0 and land_of(id) <= w.land else 0.0
 		"auto": return COST[at(id)] * (6 if w.world == 2 else 12) if at(id) >= 0 and w.halls[id] and not w.auto[id] else 0.0
+		"mach": return COST[at(id)] * MACH[w.mach[id]][1] if at(id) >= 0 and w.halls[id] and w.mach[id] < MACH.size() else 0.0
 		"land": return LANDS[w.land + 1] if w.land + 1 < LANDS.size() else 0.0
 		"truck": return TRUCKS[w.trucks + 1] if w.trucks + 1 < TRUCKS.size() else 0.0
 		"night": return 0.0 if w.night else NIGHT
@@ -96,6 +99,7 @@ static func buy(w, type: String, id := "", k := 1) -> bool:
 			w.halls[id] += k; tally(w, "hall", k)
 			if not w.medals[w.world] and finished(w): w.medals[w.world] = true; w.party = true
 		"auto": w.auto[id] = true
+		"mach": w.mach[id] += 1; tally(w, "mach")
 		"land": w.land += 1
 		"truck": w.trucks += 1
 		"night": w.night = true
@@ -184,11 +188,11 @@ static func clean_name(v) -> String:
 	while s.contains("  "): s = s.replace("  ", " ")
 	return s.strip_edges().left(14).strip_edges()
 static func own(d: Dictionary, now: float) -> Dictionary:
-	var land := int(num(d.get("land"), 0, LANDS.size() - 1)); var dd = d.get("deco"); var o := {coins = num(d.get("coins"), 0, 1e300), earned = num(d.get("earned"), 0, 1e300), land = land, halls = {}, auto = {}, prog = {}, deco = [],
+	var land := int(num(d.get("land"), 0, LANDS.size() - 1)); var dd = d.get("deco"); var o := {coins = num(d.get("coins"), 0, 1e300), earned = num(d.get("earned"), 0, 1e300), land = land, halls = {}, auto = {}, mach = {}, prog = {}, deco = [],
 		trucks = int(num(d.get("trucks"), 0, TRUCKS.size() - 1)), night = d.get("night") == true, quest = int(num(d.get("quest"), 0, 1e6)), questFor = int(num(d.get("questFor"), -1, 1e6)), questN = int(num(d.get("questN"), 0, 1e6)), since = num(d.get("since"), 0, now, now)}
 	for id in IDS:
 		o.halls[id] = 0 if land_of(id) > land else int(num(_sub(d, "halls").get(id), 1 if id == "sort" else 0, 5000))
-		o.auto[id] = _sub(d, "auto").get(id) == true; o.prog[id] = num(_sub(d, "prog").get(id), 0, 0.999)
+		o.auto[id] = _sub(d, "auto").get(id) == true; o.mach[id] = int(num(_sub(d, "mach").get(id), 0, MACH.size())) if o.halls[id] else 0; o.prog[id] = num(_sub(d, "prog").get(id), 0, 0.999)
 	for i in DECO.size(): o.deco.append(int(num(dd[i], 0, DECO_MAX)) if dd is Array and i < dd.size() else 0)
 	return o
 static func _sub(d: Dictionary, k: String) -> Dictionary: return d[k] if d.get(k) is Dictionary else {}
@@ -202,7 +206,7 @@ static func tidy(d, now: float) -> Dictionary:
 	for i in WORLDS.size():
 		w.worlds.append(own(ws[i], now) if ws is Array and i < ws.size() and ws[i] is Dictionary and i != world and i <= open else null)
 		w.medals.append(md is Array and i < md.size() and md[i] == true)
-	for k in ["hall", "deco", "ad", "help", "invest", "earn", "travel", "tap", "quest"]: w.count[k] = num(_sub(d, "count").get(k), 0, 1e300)
+	for k in ["hall", "deco", "ad", "help", "invest", "earn", "travel", "tap", "quest", "mach"]: w.count[k] = num(_sub(d, "count").get(k), 0, 1e300)
 	if not w.medals[world] and finished(w): w.medals[world] = true; w.party = true
 	return w
 
@@ -211,10 +215,10 @@ static func dots(n: float) -> String:
 	while i > 0: s = s.insert(i, "."); i -= 3
 	return s
 static func fmt(n: float) -> String:
-	for u in [[1e18, "Trio."], [1e15, "Brd."], [1e12, "Bio."], [1e9, "Mrd."], [1e6, "Mio."]]:
+	for u in [[1e24, "Quad."], [1e21, "Trd."], [1e18, "Trio."], [1e15, "Brd."], [1e12, "Bio."], [1e9, "Mrd."], [1e6, "Mio."]]:
 		if n < u[0]: continue
 		var v: float = n / u[0]
-		if v >= 1e5: var e := floori(log(v) / log(10) + 1e-9); return ("%.1fe%d %s" % [v / 10.0 ** e, e, u[1]]).replace(".", ",").replace("Trio,", "Trio.")
+		if v >= 1e5: var e := floori(log(v) / log(10) + 1e-9); return ("%.1fe%d %s" % [v / 10.0 ** e, e, u[1]]).replace(".", ",").replace("Quad,", "Quad.")
 		v = floorf(v * 100) / 100
 		if v >= 100: return "%s %s" % [dots(roundf(v)), u[1]]
 		var t := "%.2f" % v if v < 10 else "%.1f" % (floorf(v * 10 + 0.5 + 1e-9) / 10)

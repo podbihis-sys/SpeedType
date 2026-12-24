@@ -1,7 +1,7 @@
 extends SceneTree
 # Fünf Minuten Verkehr und Parkwege: nichts berührt sich, alle bleiben auf den Wegen
 func _init():
-	seed(5); var t := Traffic.new(); for i in 18: t.add([2.1, 1.7, 3.2, 3.4][i % 4], 3.0 + i % 3 * 0.5)
+	seed(5); var t := Traffic.new(); for i in 27: t.add([2.1, 1.7, 3.2, 3.4][i % 4], 3.0 + i % 3 * 0.5)
 	var hit := 0; var moved := 0.0; var g := Walkers.new(); for i in 14: g.add(1.0 + i % 2, i % 2 == 1)
 	var far := 0
 	for f in 9000:

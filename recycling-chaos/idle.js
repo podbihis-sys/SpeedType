@@ -216,7 +216,7 @@
     return w;
   }
 
-  const UNITS = [[1e18, 'Trio.'], [1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.']];
+  const UNITS = [[1e24, 'Quad.'], [1e21, 'Trd.'], [1e18, 'Trio.'], [1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.']];
   function fmt(n) {
     const u = UNITS.find(([k]) => n >= k);
     if (!u) return Math.floor(n).toLocaleString('de-DE');

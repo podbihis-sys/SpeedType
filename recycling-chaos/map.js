@@ -1,5 +1,5 @@
 // Karte in Zahlen: Straßennetz, Grundstücke, Park. Dazu der Verkehr, der sich nie überlappt.
-export const STREET = 3.2, LOT = [12.2, 13.4], PITCH = LOT[1] + STREET, COLS = [-15.4, 0, 15.4], ROWS = 6;
+export const STREET = 3.2, LOT = [12.2, 13.4], PITCH = LOT[1] + STREET, COLS = [-15.4, 0, 15.4], ROWS = globalThis.__rows || 6; // die Godot-Fassung ist länger
 export const FRONT = 7.8, PARK_END = 47.6; // Straße vor den Hallen, Straße hinter dem Park
 export const LINES = [...Array.from({ length: ROWS + 1 }, (_, k) => FRONT - k * PITCH), PARK_END]; // Querstraßen
 export const lot = (i) => [i % 2 ? 7.7 : -7.7, -Math.floor(i / 2) * PITCH];
