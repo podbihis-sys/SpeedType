@@ -28,6 +28,7 @@ var riders := []
 var sitters := []
 var boats := []
 var harbor: Harbor
+var w_prog := {} # letzter Stand von Sortier- und Presshalle
 var beat := {}
 var thief: Traffic.Car
 var lamps: MultiMesh
@@ -141,9 +142,9 @@ func _build(b: Dictionary, n: int) -> void:
 	_extras(b)
 	var i := Rules.at(b.id); if Plants.ALL[world][i]: var p := Plant.new(); b.g.add_child(p); p.setup(self, b.id, n); b.plant = p; b.h = 5.0; return
 	put("hall_%s_%d" % [b.id, n], b.g); blob(b.g, Vector2(13, 8.4), 0.09, 0.45, 2.6, -4.2)
+	if b.id in ["sort", "press"]: var p := Works.new(); b.g.add_child(p); p.setup(self, b.id); b.plant = p; b.h = 4.6; return
 	var y := Node3D.new(); b.g.add_child(y); y.scale = Vector3.ONE * S; y.position.z = 0.7
 	match b.id:
-		"press": for k in n * 3: put("bale_%d" % (k % 4), y, null, Vector3(-2.7 + (k % 6) * 1.02, 0.42 + (k / 6) * 0.8, 1.6 + (k % 2) * 0.1), 0.95, 0.06 * (k % 3))
 		"depot": for k in n: put("truck_%d" % k, y, null, Vector3(-2.48 + k * 1.24, 0.08, 1.9), 0.72, -PI / 2)
 		"bench": for k in mini(4, 1 + int(n * 0.8)): put("yard_bench", y, null, Vector3(-2.4 + (k % 2) * 2.3, 0.08, 1.2 + (k / 2) * 1.3), 0.72)
 		"bike": for k in n: put("yard_bike", y, null, Vector3(-2.5 + k * 1.25, 0.08, 1.7), 0.72, 0.9)
@@ -157,7 +158,7 @@ func _build(b: Dictionary, n: int) -> void:
 func _extras(b: Dictionary) -> void:
 	for o in b.extras: o[0].queue_free()
 	b.extras = []
-	for k in b.m: var o := Node3D.new(); b.g.add_child(o); o.position = Vector3([4.7, -4.7, 0.0][k], 0.05, 4.6); put("e_%d" % k, o); blob(o, Vector2(2.4, 2.2), 0.02, 0.4, 0.8); b.extras.append([o, put("e_%d_move" % k, o, null, [Vector3(0, 1.1, 0.5), Vector3(0, 1, 0), Vector3(0, 3.05, 0)][k])])
+	for k in b.m: var o := Node3D.new(); b.g.add_child(o); o.position = Vector3([4.7, -4.7, 0.0][k], 0.05, 4.6) if k < 2 or not b.id in ["sort", "press"] or world else Vector3(-4.6, 0.05, 2.0); put("e_%d" % k, o); blob(o, Vector2(2.4, 2.2), 0.02, 0.4, 0.8); b.extras.append([o, put("e_%d_move" % k, o, null, [Vector3(0, 1.1, 0.5), Vector3(0, 1, 0), Vector3(0, 3.05, 0)][k])])
 func _steam(parent: Node3D, pos: Vector3, dark := false) -> CPUParticles3D:
 	var p := CPUParticles3D.new(); p.amount = 9; p.lifetime = 3.2; p.preprocess = 3; p.direction = Vector3(0.35, 1, 0); p.spread = 8; p.gravity = Vector3.ZERO; p.initial_velocity_min = 0.8; p.initial_velocity_max = 1.2; p.scale_amount_min = 1.2; p.scale_amount_max = 1.9
 	var c := Curve.new(); c.add_point(Vector2(0, 0.35)); c.add_point(Vector2(1, 1)); p.scale_amount_curve = c; var g := Gradient.new(); var b := Color("#59525f") if dark else Color.WHITE; g.set_color(0, Color(b, 0.75)); g.set_color(1, Color(b, 0)); p.color_ramp = g
@@ -265,6 +266,7 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 					0: o.rotation.z -= dt * 3
 					1: o.position.y = 1 + absf(sin(t * 5)) * 0.35
 					2: o.rotation.y += dt * 2.5
+		if b.plant is Works: b.plant.prog = w.prog[b.id]
 		if b.plant: b.plant.step(dt, run, auto); continue
 		if run: b.phase = fmod(b.phase + dt * 0.15, 1); b.belt.set_shader_parameter("shift", fmod(b.phase * 200 / 10.2 , 1.0))
 		var grab := 0.0

@@ -4,7 +4,7 @@ extends Node
 # Auf dem Gerät immer; an den Server nur, wenn URL und KEY gesetzt sind und der Spieler zugestimmt hat.
 static var URL := ""  # z. B. https://xyz.supabase.co/rest/v1/events
 static var KEY := ""  # öffentlicher Schlüssel, darf nur Zeilen anlegen (siehe admin/schema.sql)
-const VERSION := "0.5"
+const VERSION := "0.6"
 var path := "user://stats.json"
 var d := {}
 var http: HTTPRequest

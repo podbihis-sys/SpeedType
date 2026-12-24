@@ -27,6 +27,16 @@ func run() -> void:
 	m.w.coins = 500; m._panel(); press("Ausbauen"); ok("Halle ausgebaut", m.w.halls.sort == 2); press("Automat"); ok("Automat gekauft", m.w.auto.sort); var c: float = m.w.coins; await wait(2); ok("läuft allein", m.w.coins > c)
 	# Ziele: genau eine Belohnung
 	m.pick(""); m.w.halls.sort = 30; m._top(); var due: float = Rules.due(m.w); c = m.w.coins; m.w.auto.sort = false; m.w.prog.sort = 0.0; m._claim(); var once: float = m.w.coins - c; m._claim(); m._claim(); ok("Zielbelohnung nur einmal", once > 0 and absf(m.w.coins - c - once) < 1 and due > 0)
+	# Sortieren und Pressen: jeder Durchlauf ein sichtbarer Schritt
+	m.w.auto.sort = false; m.w.prog.sort = 0.0; m.w.halls.press = 1; m.w.prog.press = 0.0; m.city.refresh(m.w); await wait(0.2); var so: Works = m.city.plots[0].plant; var pr: Works = m.city.plots[1].plant; var had: int = Works.count.sort; var good := true
+	for step in range(had, had + 24):
+		var inside := 0; for k in 4: inside += Works.sorted(k, step + 0.999) - Works.sorted(k, step - 0.001)
+		good = good and inside == 1
+		m.w.prog.sort = 0.5; await wait(0.03); m.w.prog.sort = 0.0; await wait(0.03)
+	ok("Jeder Durchlauf sortiert genau ein Teil", good and Works.count.sort == had + 24); var full := true; for k in 4: full = full and so.bins[k].n == Works.sorted(k, Works.count.sort) % 9
+	ok("Tonnen zeigen das Sortierte", full)
+	pr.prog = 0.3; pr.step(0.01, true, false); var loose: bool = not pr.bale.visible and pr.piles.any(func(g): return g.visible) and pr.plate.position.y > 2.4; pr.prog = 0.58; pr.step(0.01, true, false); ok("Presse: aus losem Müll wird ein Ballen", loose and pr.bale.visible and pr.plate.position.y < 1.7 and pr.word.visible)
+	pr.prog = 0.99; pr.step(0.01, true, false); var there: int = pr.stack.filter(func(o): return o.visible).size(); pr.prog = 0.0; pr.step(0.01, true, false); pr.prog = 0.01; pr.step(0.01, true, false); ok("Ballenstapel wächst", pr.stack.filter(func(o): return o.visible).size() == there + 1); m.w.halls.press = 0; m.w.prog.sort = 0.0; m.city.refresh(m.w)
 	# Antippen wie mit einem echten Finger
 	m.pick(""); m.home(); await wait(1.5); var mid: Vector2 = m.view() / 2; var z0: float = m.eye.z; drag(mid, mid + Vector2(0, 60)); ok("Karte verschoben, nichts gewählt (%.1f, %s)" % [z0 - m.eye.z, m.picked], m.eye.z < z0 - 1 and m.picked == ""); await wait(1.2)
 	var tg: Control = m.tags.sort.b; ok("Schild der Halle da", tg.visible); tap(tg.position + tg.size / 2); ok("Schild nach dem Verschieben antippbar", m.picked == "sort"); m.pick(""); await wait(0.2)

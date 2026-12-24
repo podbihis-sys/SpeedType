@@ -35,7 +35,7 @@ const srv = http.createServer((q, r) => fs.readFile(q.url.startsWith('/plants.mj
     THEMES[0].halls = I.HALLS.map((_, i) => '#0100' + (16 + i).toString(16));
     const all = (n) => Object.fromEntries(I.HALLS.map((h) => [h.id, n]));
     let site = createSite(null, false, fresh({}));
-    I.LOOKS.forEach((n, l) => { site.refresh(fresh({ halls: all(n) })); site.plots.forEach((b) => { grab(`hall_${b.id}_${l + 1}`, b.g, { skip: [...b.items, b.worker, ...b.bots, ...(['press', 'depot', 'bench', 'bike'].includes(b.id) ? b.g.children[1].children.slice(b.g.children[1].children[0]?.userData.shared || ['bike'].includes(b.id) ? 0 : 1) : [])] }); }); });
+    I.LOOKS.forEach((n, l) => { site.refresh(fresh({ halls: all(n) })); site.plots.forEach((b) => { grab(`hall_${b.id}_${l + 1}`, b.g, { skip: [...(['sort', 'press'].includes(b.id) ? b.g.children.slice(1) : []), ...b.items, b.worker, ...b.bots, ...(['press', 'depot', 'bench', 'bike'].includes(b.id) ? b.g.children[1].children.slice(b.g.children[1].children[0]?.userData.shared || ['bike'].includes(b.id) ? 0 : 1) : [])] }); }); });
     const steam = Object.fromEntries(site.plots.filter((b) => b.steam.length).map((b) => [b.id, b.steam]));
     ['plastic', 'metal', 'paper', 'glass'].forEach((k, i) => grab(`bale_${i}`, M.cube(k))); grab('yard_bench', M.GIFTS[0].make()); grab('yard_bike', M.GIFTS[3].make());
     // ---- Neue Hallen, Maschinen und Teile ----
@@ -43,7 +43,7 @@ const srv = http.createServer((q, r) => fs.readFile(q.url.startsWith('/plants.mj
     for (const [k, [skin, parts]] of Object.entries(X.ITEMS)) grab(`x_${k}`, M.mesh(parts, skin));
     for (const [k, f] of Object.entries(X.HOUSES)) for (let l = 1; l <= 5; l++) grab(`h_${k}_${l}`, M.mesh(f(l), 'gloss'));
     for (const [k, [still, moves]] of Object.entries(X.MACHINES)) { grab(`m_${k}`, M.mesh(still, 'gloss')); for (const q in moves) grab(`m_${k}_${q}`, M.mesh(moves[q], 'gloss')); }
-    for (const k in X.SHIFT) grab(`s_${k}`, M.mesh(X.SHIFT[k], 'gloss')); X.EXTRAS.forEach(([a, b], i) => { grab(`e_${i}`, M.mesh(a, 'gloss')); grab(`e_${i}_move`, M.mesh(b, 'gloss')); }); for (const k in X.HARBOR) grab(`p_${k}`, M.mesh(X.HARBOR[k], 'gloss')); for (const k in X.LINES) grab(`line_${k}`, M.mesh(X.LINES[k], 'matte')); X.MARKS.forEach((f, i) => grab(`mark_${i}`, M.mesh(f(), 'gloss')));
+    for (const k in X.SHIFT) grab(`s_${k}`, M.mesh(X.SHIFT[k], 'gloss')); X.EXTRAS.forEach(([a, b], i) => { grab(`e_${i}`, M.mesh(a, 'gloss')); grab(`e_${i}_move`, M.mesh(b, 'gloss')); }); for (const k in X.HARBOR) grab(`p_${k}`, M.mesh(X.HARBOR[k], 'gloss')); for (const k in X.WORKS) grab(`w_${k}`, M.mesh(X.WORKS[k], 'gloss')); for (const k in X.LINES) grab(`line_${k}`, M.mesh(X.LINES[k], 'matte')); X.MARKS.forEach((f, i) => grab(`mark_${i}`, M.mesh(f(), 'gloss')));
     for (const k of ['battery', 'yogurt', 'cash', 'tin', 'lid', 'box']) grab(`item_${k}`, M.item(k));
     grab('empty', site.plots[0].empty, { hidden: true }); site.plots.slice(0, 4).forEach((b, i) => grab(`wild_${i}`, b.wild, { hidden: true }));
     // ---- Parkteile ----
