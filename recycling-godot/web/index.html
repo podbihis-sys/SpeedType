@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Recycling-Chaos (Godot)</title>
+<meta name="claude:search" content="Idle-Aufbauspiel in 3D rund ums Recycling, gebaut mit der Godot-Engine. Man baut Hallen, Automaten und einen Park aus, erfüllt Aufgaben und reist durch fünf Welten. Helle Spielzeug-Optik mit Straßenverkehr. Werbung und Käufe sind nur Test.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preload" href="poster.jpg" as="image">
+<link rel="preload" href="show.webp" as="image">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1b3d; touch-action: none; overscroll-behavior: none; }
+canvas { display: block; outline: none; }
+#load { --foot: max(128px, calc(100vh - 100vw * 16 / 9)); position: fixed; inset: 0; z-index: 3; display: grid; grid-template-columns: 100%; align-content: center; justify-items: center; gap: 14px; padding: 20px; background: #1b9e45; color: #fff; text-align: center; font: 800 17px/1.4 Nunito, ui-rounded, system-ui, sans-serif; overflow: hidden; }
+#load h1 { position: absolute; opacity: 0; margin: 0; }
+#text, #tip { margin: 0; max-width: 32ch; font-variant-numeric: tabular-nums; }
+#text { min-height: 1.4em; max-width: none; white-space: nowrap; }
+#load.bad #text { max-width: 32ch; white-space: normal; }
+#tip { min-height: 2.8em; font-weight: 700; font-size: 15px; }
+#again { font: inherit; border: 0; border-radius: 14px; padding: 12px 22px; background: #ffc72e; color: #2b1b3d; }
+/* Start-Show: das Intro-Video, darüber Liedtext, Münzen und Konfetti (Ablauf in show.json). Nur transform und opacity, damit alles beim Starten der Engine weiterläuft */
+#blur { position: absolute; inset: 0; background: #2b1b3d url(blur.webp) center/cover; }
+#blur::after { content: ''; position: absolute; inset: 0; background: #2b1b3db0; }
+#stage { position: absolute; top: 0; left: 50%; transform: translateX(-50%); overflow: hidden; background: url(poster.jpg) center/cover; }
+#film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#show { position: absolute; left: 50%; top: 50%; }
+#show > div { position: absolute; will-change: transform, opacity; background-repeat: no-repeat; }
+/* Ladebalken steht unter dem Video, nichts verdeckt die Figuren */
+#foot { position: absolute; left: 0; right: 0; bottom: 0; min-height: var(--foot, 128px); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 2px; background: #2b1b3d; }
+.bad #stage { display: none; }
+#loud { position: absolute; left: calc(50% - 38px); bottom: calc(var(--foot, 128px) + 14px); transform: translateX(-50%); min-height: 48px; padding: 0 22px; border: 0; border-radius: 16px; background: #ffc72e; color: #2b1b3d; font: inherit; font-size: 18px; white-space: nowrap; animation: call .94s ease-in-out infinite; }
+@keyframes call { 50% { transform: translateX(-50%) scale(1.07); } }
+#skip { position: absolute; right: 12px; top: max(12px, env(safe-area-inset-top)); min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #2b1b3dcc; color: #fff; font: inherit; font-size: 15px; }
+#load.out { opacity: 0; transition: opacity .35s; pointer-events: none; }
+#load [hidden] { display: none; }
+/* Fortschritt: LKW fährt auf dem Balken mit */
+#bar { position: relative; width: min(300px, 80vw); height: 18px; margin-top: 26px; border-radius: 9px; background: #ffffff2e; }
+#clip { position: absolute; inset: 0; border-radius: 9px; overflow: hidden; }
+#fill { width: 100%; height: 100%; background: #ffc72e; transform: translateX(-100%); }
+#lane { position: absolute; left: 0; right: 0; bottom: 14px; }
+#lane svg { display: block; width: 58px; height: 36px; margin-left: -29px; }
+/* Echtes Eingabefeld über dem gemalten: nur so öffnet sich auf Handys die Tastatur */
+#name { position: fixed; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 12px; border: 3px solid #7a3ff2; border-radius: 14px; background: #fff; color: #2b1b3d; font: 800 20px Nunito, ui-rounded, system-ui, sans-serif; text-align: center; outline: none; touch-action: manipulation; -webkit-user-select: text; user-select: text; }
+#name::placeholder { color: #a08c70; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<input id="name" type="text" maxlength="14" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" hidden>
+<div id="load">
+  <h1>Recycling-Chaos</h1>
+  <div id="blur"></div>
+  <div id="stage" aria-hidden="true"><video id="film" muted playsinline loop disablepictureinpicture disableremoteplayback></video><div id="show"></div></div>
+  <div id="foot">
+  <div id="bar" role="progressbar" aria-label="Ladefortschritt" aria-valuemin="0" aria-valuemax="100"><div id="clip"><div id="fill"></div></div><div id="lane"><svg viewBox="0 0 58 36"><rect x="1" y="3" width="36" height="24" rx="5" fill="#fff"/><path d="M39 9h9l8 9v9H39z" fill="#ff8f1c"/><path d="M46 12h3l4 6h-7z" fill="#bfeaff"/><circle cx="13" cy="29" r="6.500" fill="#2b1b3d"/><circle cx="44" cy="29" r="6.500" fill="#2b1b3d"/><circle cx="13" cy="29" r="2.500" fill="#c9d5df"/><circle cx="44" cy="29" r="2.500" fill="#c9d5df"/></svg></div></div>
+  <p id="text">Verbinde …</p>
+  <p id="tip"></p>
+  <button id="again" type="button" hidden>Neu laden</button>
+  </div>
+  <button id="loud" type="button" hidden>Tippen für Ton</button>
+  <button id="skip" type="button" hidden>Überspringen</button>
+</div>
+<script src="index.js"></script>
+<script>
+{
+  // Sprache wie im Spiel (game/lang.gd): gewählte, sonst die des Geräts
+  const DE = ((() => { try { return localStorage.getItem('rc_lang'); } catch { return null; } })() || navigator.language || 'en').startsWith('de');
+  const T = DE ? null : { loud: 'Tap for sound', skip: 'Skip', again: 'Reload', text: 'Connecting …' };
+  if (T) { document.documentElement.lang = 'en'; for (const id in T) document.getElementById(id).textContent = T[id]; const f = document.getElementById('name'); f.placeholder = 'Your name'; f.setAttribute('aria-label', 'Your name'); document.getElementById('bar').setAttribute('aria-label', 'Loading progress'); }
+  const $ = (id) => document.getElementById(id), plain = window.fetch.bind(window), PACKED = { 'index.wasm': ['engine.gz', __GZWASM__], 'index.pck': ['data.gz', __GZPCK__] };
+  const all = PACKED['index.wasm'][1] + PACKED['index.pck'][1], mb = (n) => (n / 1e6).toLocaleString(DE ? 'de-DE' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  let got = 0, over = false, at = 0;
+  const count = () => {
+    const p = Math.min(1, got / all); $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
+    if (!over) $('text').textContent = p < 1 ? `${mb(got)} / ${mb(all)} MB ${DE ? 'heruntergeladen' : 'downloaded'}` : DE ? 'Fertig geladen, gleich geht es los!' : 'Ready, here we go!';
+  };
+  // LKW und Balken gleiten gemeinsam hinterher: nur vorwärts, ein Schritt je Bild, nichts springt
+  const wide = $('bar').clientWidth, glide = () => { if (!$('load')) return; at = Math.max(at, Math.min(1, at + (got / all - at) * 0.12)); const x = Math.round(at * wide); $('fill').style.transform = `translate3d(${x - wide}px,0,0)`; $('lane').style.transform = `translate3d(${x}px,0,0)`; requestAnimationFrame(glide); }; glide();
+  const TIPS = !DE ? ['Tap a plant to get it going.', 'Automation makes a plant run by itself.', 'Your city keeps earning while you are away.', 'In the shift you sort by hand at the belt.', 'Every world has its own plants. Take a look at the Scrap Desert!'] : ['Tippe eine Halle an, dann läuft sie los.', 'Ein Automat lässt eine Halle von allein laufen.', 'Deine Stadt verdient weiter, wenn du weg bist.', 'In der Schicht sortierst du selbst am Band.', 'Jede Welt hat eigene Hallen. Schau dir die Schrottwüste an!'];
+  let k = Math.floor(Math.random() * TIPS.length); const tip = () => { $('tip').textContent = (DE ? 'Tipp: ' : 'Tip: ') + TIPS[k++ % TIPS.length]; }; tip(); const turn = setInterval(tip, 4000);
+  const fail = (t) => { over = true; $('load').classList.add('bad'); clearInterval(turn); show.stop(); $('loud').hidden = $('skip').hidden = $('bar').hidden = $('tip').hidden = true; $('text').textContent = t; $('again').hidden = false; };
+  $('again').onclick = () => location.reload();
+  // Engine und Spieldaten liegen gepackt daneben: Bytes beim Laden zählen, dann entpacken
+  window.fetch = async (url, opt) => {
+    const name = Object.keys(PACKED).find((n) => String(url?.url || url).includes(n)); if (!name) return plain(url, opt);
+    const [file, size] = PACKED[name], res = await plain(file); if (!res.ok || !res.body) throw new Error(`${file} fehlt (${res.status})`);
+    const reader = res.body.getReader(), parts = []; let own = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); const step = Math.min(value.length, size - own); own += step; got += step; count(); }
+    got += size - own; count(); if (got >= all) music.get('music').catch(() => {});
+    const data = new Blob(parts), head = new Uint8Array(await data.slice(0, 2).arrayBuffer()); // manche Server entpacken schon selbst
+    return new Response(head[0] === 0x1f && head[1] === 0x8b ? data.stream().pipeThrough(new DecompressionStream('gzip')) : data, { headers: { 'Content-Type': name.endsWith('wasm') ? 'application/wasm' : 'application/octet-stream' } });
+  };
+  // Vom Spiel aufgerufen: Feld genau über das gemalte legen (Angaben als Anteil am Bild)
+  const field = $('name');
+  window.rcName = { done: false, get value() { return field.value; },
+    show(x, y, w, h, value) { if (field.hidden) { field.value = value; field.hidden = false; this.done = false; } const c = $('canvas').getBoundingClientRect(); Object.assign(field.style, { left: c.left + x * c.width + 'px', top: c.top + y * c.height + 'px', width: w * c.width + 'px', height: h * c.height + 'px' }); },
+    hide() { field.blur(); field.hidden = true; this.done = false; window.scrollTo(0, 0); $('canvas').focus({ preventScroll: true }); } };
+  for (const e of ['keydown', 'keyup', 'keypress']) field.addEventListener(e, (q) => { q.stopPropagation(); if (e === 'keydown' && q.key === 'Enter') { q.preventDefault(); window.rcName.done = true; } });
+  count();
+  /* Musik: das Intro gehört zur Show, danach läuft das Lied leise im Hintergrund. Viele Browser erlauben Ton erst nach dem ersten Antippen: die Show läuft trotzdem sofort, das Lied steigt dann an der richtigen Stelle ein */
+  const keep = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  const music = { ctx: null, gain: null, mute: keep.get('rc_mute') === '1', songs: {}, bufs: {},
+    get(n) { return this.songs[n] ||= plain(n + '.mp3').then((r) => { if (!r.ok) throw new Error(n + ' fehlt'); return r.arrayBuffer(); }); },
+    open() { if (this.ctx) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { this.ctx = new A({ sampleRate: 32000 }); } catch { this.ctx = new A(); } this.gain = this.ctx.createGain(); this.gain.gain.value = this.mute ? 0 : 1; this.gain.connect(this.ctx.destination); this.ctx.onstatechange = () => show.join(); this.wake(); },
+    wake() { if (this.ctx && !document.hidden && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); },
+    load(n) { return this.bufs[n] ||= this.get(n).then((d) => new Promise((y, z) => this.ctx.decodeAudioData(d.slice(0), y, z))); },
+    async play(n, vol, loop, from = () => 0) { const buf = await this.load(n), src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = buf; src.loop = !!loop; if (loop > 1) src.loopEnd = loop; g.gain.value = vol; src.connect(g); g.connect(this.gain); const at = this.ctx.currentTime + 0.05, f = from() + 0.05 + (this.ctx.outputLatency || 0); src.start(at, loop > 1 ? f % loop : 0); return { end: (s = 0.3) => { g.gain.setTargetAtTime(0, this.ctx.currentTime, s / 3); src.stop(this.ctx.currentTime + s * 2); } }; },
+    set(on) { this.mute = !on; keep.set('rc_mute', on ? '0' : '1'); if (this.gain) this.gain.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05); } };
+  window.rcMusic = { on: (v) => music.set(!!v) }; // vom Ton-Knopf im Spiel
+  addEventListener('visibilitychange', () => { if (document.hidden) music.ctx?.suspend(); else music.wake(); }); for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => music.wake(), true);
+  const EASE = ['linear', 'cubic-bezier(.215,.61,.355,1)', 'cubic-bezier(.55,.055,.675,.19)', 'cubic-bezier(.34,1.56,.64,1)', 'ease-in-out'], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show = { all: [], plan: null, begun: 0, state: 'wait', // wait, play, done
+    build() {
+      const q = this.plan, W = innerWidth, H = innerHeight, u = Math.min(W / q.w, (H - 128) / q.h), now = this.time(); this.all.forEach((a) => a.cancel()); this.all = []; $('show').textContent = ''; Object.assign($('stage').style, { width: q.w * u + 'px', height: q.h * u + 'px' }); $('load').style.setProperty('--foot', H - q.h * u + 'px');
+      const move = (el, keys) => { const a = el.animate(keys, { duration: q.len * 1000, fill: 'both', iterations: Infinity }); a.pause(); this.all.push(a); };
+      for (const a of q.actors) { const el = document.createElement('div'), r = q.at[a.s], w = a.w * u, h = r ? w * r[3] / r[2] : a.h * u, f = r ? w / r[2] : 1, oy = a.foot ? h : h / 2; el.style.cssText = `width:${w}px;height:${h}px;left:${-w / 2}px;top:${-oy}px;transform-origin:50% ${a.foot ? '100%' : '50%'};` + (r ? `background-image:url(show.webp);background-size:${q.size[0] * f}px ${q.size[1] * f}px;background-position:${-r[0] * f}px ${-r[1] * f}px` : `background:${a.c}`); $('show').append(el);
+        move(el, a.k.map(([t, x, y, sx, sy, rot, o, e]) => ({ offset: t / q.len, transform: `translate(${(x - q.w / 2) * u}px,${(y - q.h / 2) * u}px) rotate(${rot}deg) scale(${sx},${sy})`, opacity: o, easing: EASE[e] }))); }
+      this.seek(now);
+    },
+    time() { return this.state === 'play' ? (performance.now() - this.begun) / 1000 % this.plan.len : 0; },
+    // Video folgt der Uhr der Show. Nur bei spürbarem Versatz nachstellen, sonst ruckelt es
+    film() { const f = $('film'); if (!f?.src || over) return; if (calm) { f.currentTime = this.plan.len - 0.1; return; } const d = Math.abs(f.currentTime - this.time()); if (Math.min(d, this.plan.len - d) > 0.2) f.currentTime = this.time(); if (f.paused) f.play().catch(() => {}); },
+    seek(t) { for (const a of this.all) { if (!calm) { a.play(); a.startTime = document.timeline.currentTime - t * 1000; } else { a.pause(); a.currentTime = this.plan.len * 1000 - 1; } } },
+    start() { this.begun = performance.now() - (calm ? 0 : $('film').currentTime * 1000); this.watch = setInterval(() => this.state === 'play' ? this.film() : clearInterval(this.watch), 2000); if (calm) this.film(); this.state = 'play'; this.build(); this.timer = setTimeout(() => { this.once = true; this.finish(); }, this.plan.len * 1000); if (ready && keep.get('rc_seen')) $('skip').hidden = false; setTimeout(() => { $('loud').hidden = music.mute || !music.ctx || music.ctx.state === 'running' || over; }, 700); },
+    // Ton ist erlaubt: das Intro an der laufenden Stelle einsetzen, nach der Show das Hintergrundlied
+    async join() {
+      if (this.state === 'play') this.film(); if (music.ctx?.state !== 'running' || over) return; $('loud')?.setAttribute('hidden', '');
+      if (this.state === 'play' && !this.song) { this.song = {}; this.song = await music.play('intro', 0.9, this.plan.len, () => this.time()).catch(() => null); if (this.state === 'done') this.song?.end?.(); }
+      else if (this.state === 'done' && !this.tune) { this.tune = true; music.play('music', 0.3, true).catch(() => { this.tune = false; }); }
+    },
+    // Einmal ganz gespielt und Spiel bereit: weiter. Sonst laufen Lied und Bilder in Schleife, bis alles geladen ist
+    finish(cut) { if (this.state !== 'play' || !ready || !(cut || this.once)) return; clearTimeout(this.timer); this.state = 'done'; $('skip').hidden = true; this.song?.end?.(0.5); keep.set('rc_seen', '1'); this.join(); leave(); },
+    stop() { clearTimeout(this.timer); $('film').pause(); this.song?.end?.(); this.state = 'done'; } };
+  // Das Spiel wartet hinter der Show und rechnet solange nicht
+  let ready = false; window.rcShow = { on: true };
+  const leave = () => { if (!ready || show.state !== 'done' || over || !$('load') || window.rcShow.on === false) return; clearInterval(turn); window.rcShow.on = false; setTimeout(() => { $('load').classList.add('out'); setTimeout(() => { $('film').pause(); URL.revokeObjectURL($('film').src); $('load').remove(); }, 380); }, 120); };
+  $('skip').onclick = () => show.finish(true); addEventListener('resize', () => { if ($('load') && show.plan) show.build(); });
+  music.open(); const tune = music.ctx ? music.load('intro').catch(() => {}) : null;
+  // Zuerst Show und Lied (klein), sie laufen sofort. Danach lädt das große Spiel, während beides weiterläuft
+  const pic = new Image(); pic.src = 'show.webp'; const film = $('film'), kind = film.canPlayType('video/mp4; codecs="avc1.64001f"') ? 'mp4' : 'webm'; film.muted = true;
+  // Das Video kommt ganz in den Speicher: läuft so auch auf iPhones ohne Teil-Abrufe. Ohne Video (altes Gerät, Netzfehler) bleibt das Standbild mit Text
+  const reel = plain('intro.' + kind).then((r) => { if (!r.ok) throw new Error('Video fehlt'); return r.blob(); }).then((d) => { if (!$('film')) return; film.src = URL.createObjectURL(new Blob([d], { type: 'video/' + kind })); return calm ? null : film.play(); }).catch((e) => console.warn('Intro-Video: ' + e.message));
+  const scene = Promise.all([plain('show.json').then((r) => r.json()), pic.decode(), Promise.race([reel, new Promise((r) => setTimeout(r, 4000))])]).then(([q]) => { if (over) return; show.plan = q; show.start(); show.join(); }).catch((e) => { console.error(e); show.state = 'done'; leave(); });
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length || !window.DecompressionStream) fail(DE ? 'Dieser Browser ist zu alt für das Spiel. Bitte Chrome oder Safari aktualisieren.' : 'This browser is too old for the game. Please update Chrome or Safari.');
+  else Promise.race([Promise.all([scene, tune, reel]), new Promise((r) => setTimeout(r, 8000))]).then(() => new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
+    .startGame()).then(() => { ready = true; if (show.state === 'play' && keep.get('rc_seen')) $('skip').hidden = false; show.finish(); leave(); }, (e) => { console.error(e); fail(DE ? 'Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.' : 'The game could not be loaded. Check your connection and try again.'); });
+}
+</script>
+</body>
+</html>
