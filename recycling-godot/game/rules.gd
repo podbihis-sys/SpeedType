@@ -64,7 +64,7 @@ static func deco_look(n) -> int: return count(DECO_LOOKS, n)
 static func next_mile(n) -> int:
 	for k in MILES: if k > n: return k
 	return 0
-static func hall_name(w, id: String) -> String: return WORLDS[w.world].halls[at(id)]
+static func hall_name(w, id: String) -> String: return Lang.t(WORLDS[w.world].halls[at(id)])
 static func finished(w) -> bool: return IDS.all(func(id): return w.halls[id] > 0)
 static func cost(i: int, n: int, k := 1) -> float: return ceilf(COST[i] * GROW ** n * (GROW ** k - 1) / (GROW - 1) * (1 - 1e-12))
 static func most(i: int, n: int, coins: float) -> int: return maxi(1, floori(log(coins * (GROW - 1) / (COST[i] * GROW ** n) + 1 + 1e-9) / log(GROW)))
@@ -117,7 +117,7 @@ static func daily_claim(w, now: float) -> float: # wer einen Tag auslässt, fän
 	if not daily_ready(w, now): return 0.0
 	var sum := daily_pay(w, w.daily.n); w.daily = {day = day(now), n = (int(w.daily.n) + 1) % 7}; w.coins += sum; return sum
 static func wheel_left(w, now: float) -> Array: return [1, WHEEL_FILMS] if day(now) > w.wheel.day else [1 - mini(1, w.wheel.n), WHEEL_FILMS - clampi(w.wheel.n - 1, 0, WHEEL_FILMS)] # [gratis, mit Video]
-static func wheel_text(w, k: int) -> String: return fmt(wheel_coins(w, k)) if WHEEL[k][1] == "coins" else WHEEL[k][0]
+static func wheel_text(w, k: int) -> String: return fmt(wheel_coins(w, k)) if WHEEL[k][1] == "coins" else Lang.t(WHEEL[k][0])
 static func wheel_coins(w, k: int) -> float: return maxf(20.0 * WHEEL[k][2], ceilf(rate(w, false) * 60 * WHEEL[k][2]))
 static func wheel_spin(w, now: float) -> int:
 	if day(now) > w.wheel.day: w.wheel = {day = day(now), n = 0}
@@ -140,12 +140,12 @@ static func deal_fits(w, id: String) -> bool: # nur anbieten, was wirklich etwas
 	return id != "start" or not w.starter
 static func deal_coins(w, id: String) -> float: return maxf(3000.0 * deal(id)[3], ceilf(rate(w, false) * 3600 * deal(id)[3]))
 static func deal_text(w, id: String) -> Array: # genau das ist drin
-	var q := deal(id); var l := ["%s Münzen" % fmt(deal_coins(w, id))]; if q[4]: l.append("%d Stunden doppelter Verdienst" % q[4])
+	var q := deal(id); var l := [Lang.t("%s Münzen") % fmt(deal_coins(w, id))]; if q[4]: l.append(Lang.t("%d Stunden doppelter Verdienst") % q[4])
 	match q[5]:
-		"homes": l.append("Jedes Haus in deinen Vierteln eine Stufe höher")
-		"land": l.append("%s wird sofort frei" % TOWNS[w.world][w.land + 1])
-		"world": l.append("%s wird sofort frei" % WORLDS[w.open + 1].name)
-		"mach": l.append("Für jede Automaten-Halle eine Maschine")
+		"homes": l.append(Lang.t("Jedes Haus in deinen Vierteln eine Stufe höher"))
+		"land": l.append(Lang.t("%s wird sofort frei") % Lang.t(TOWNS[w.world][w.land + 1]))
+		"world": l.append(Lang.t("%s wird sofort frei") % Lang.t(WORLDS[w.open + 1].name))
+		"mach": l.append(Lang.t("Für jede Automaten-Halle eine Maschine"))
 	return l
 static func deal_give(w, id: String, now: float) -> void:
 	var q := deal(id); w.coins += deal_coins(w, id); if q[4]: w.boost = maxf(now, w.boost) + q[4] * HOUR
@@ -244,7 +244,7 @@ static func sides(w, now: float) -> Array:
 	w.side.list = list; w.side.next = 0.0; w.side.chest = false
 	return list
 static func side_have(w, q) -> float: return q.need if q.skip else minf(q.need, floorf(w.count.get(SIDE[q.k][0], 0) - q.from))
-static func side_text(q) -> String: return "Verdiene %s Münzen" % fmt(q.need) if SIDE[q.k][0] == "earn" else SIDE[q.k][2]
+static func side_text(q) -> String: return Lang.t("Verdiene %s Münzen") % fmt(q.need) if SIDE[q.k][0] == "earn" else Lang.t(SIDE[q.k][2])
 static func side_pay(w) -> float: return maxf(30, ceilf(rate(w, false) * 60))
 static func chest_pay(w) -> float: return maxf(500, ceilf(rate(w, false) * 1800))
 static func side_claim(w, i: int) -> float:
@@ -266,7 +266,7 @@ static func quest(w) -> Array:
 	for id in IDS:
 		if w.halls[id]: built.append(id)
 		elif not open: open = id
-	if open and land_of(open) > w.land: return ["land", "land", "", land_of(open), "Kaufe das nächste Grundstück"]
+	if open and land_of(open) > w.land: return ["land", "land", "", land_of(open), Lang.t("Kaufe das nächste Grundstück")]
 	var k: int = w.quest - QUESTS.size()
 	if open and k % 3 == 0: return [open, "hall", open, 1, ""]
 	var h: String = built[k % built.size()]; var n: int = w.questN if w.questFor == w.quest else (next_mile(w.halls[h]) if next_mile(w.halls[h]) else w.halls[h] + 50)
@@ -280,8 +280,8 @@ static func have(w, q: Array) -> int:
 		"deco": return w.deco[int(q[2])]
 	return w[q[1]]
 static func quest_text(w, q: Array) -> String:
-	if q[4]: return q[4]
-	return "%s auf Stufe %d" % [hall_name(w, q[2]), q[3]] if q[3] > 1 else "Baue: " + hall_name(w, q[2])
+	if q[4]: return Lang.t(q[4])
+	return Lang.t("%s auf Stufe %d") % [hall_name(w, q[2]), q[3]] if q[3] > 1 else Lang.t("Baue: ") + hall_name(w, q[2])
 static func reward(w) -> float: return ceilf(maxf(5 * (w.quest + 1), rate(w, false) * 30))
 static func claim(w) -> float:
 	var sum := 0.0
@@ -335,7 +335,8 @@ static func dots(n: float) -> String:
 	var s := "%d" % n; var i := s.length() - 3
 	while i > 0: s = s.insert(i, "."); i -= 3
 	return s
-static func fmt(n: float) -> String:
+static func fmt(n: float) -> String: return Lang.number(_fmt(n))
+static func _fmt(n: float) -> String:
 	for u in [[1e24, "Quad."], [1e21, "Trd."], [1e18, "Trio."], [1e15, "Brd."], [1e12, "Bio."], [1e9, "Mrd."], [1e6, "Mio."]]:
 		if n < u[0]: continue
 		var v: float = n / u[0]

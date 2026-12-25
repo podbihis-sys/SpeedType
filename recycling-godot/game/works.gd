@@ -64,7 +64,7 @@ func _press(l: Node3D) -> void:
 		var g := Node3D.new(); add_child(g); piles.append(g)
 		for i in 14: var o := city.put("item_" + KINDS[k], g, null, Vector3([-0.7, -0.25, 0.25, 0.7][i % 4] * (0.75 if i > 7 else 1.0), 0.1 + (i / 4) * 0.36, [0.4, 0.0, -0.4][i % 3] * (0.7 if i > 7 else 1.0)), 1.05, i * 2.1); o.rotation.z = [0.9, -0.6, 0.3][i % 3]
 	bale = _bale(); done = _bale(); for i in STACK: var o := _bale(); _fill(o, i); o.position = _slot(i); stack.append(o)
-	word = city._label(self, Vector3(2.9, 2.5, LINE + 0.4), 96, Color("#35e07a"), 0.0085); word.text = "Gepresst!"; word.outline_size = 22; word.outline_modulate = Color("#2b2140"); word.billboard = BaseMaterial3D.BILLBOARD_ENABLED; word.no_depth_test = true
+	word = city._label(self, Vector3(2.9, 2.5, LINE + 0.4), 96, Color("#35e07a"), 0.0085); word.text = Lang.t("Gepresst!"); word.outline_size = 22; word.outline_modulate = Color("#2b2140"); word.billboard = BaseMaterial3D.BILLBOARD_ENABLED; word.no_depth_test = true
 func _bale() -> MeshInstance3D: var o := MeshInstance3D.new(); o.material_override = city.look_mat; add_child(o); return o
 func _fill(o: MeshInstance3D, n: int) -> void:
 	o.mesh = City.model("bale_%d" % posmod(n, 3)); var a := o.mesh.get_aabb(); var k := TALL / a.size.y; o.scale = Vector3(minf(k * 1.25, 1.32 / a.size.x), k, k); o.set_meta("low", -a.position.y * k)

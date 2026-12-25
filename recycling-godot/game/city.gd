@@ -106,8 +106,8 @@ func setup(w: int, player: String) -> void:
 	if w == 3: _snow()
 	set_player(player)
 func set_player(n: String) -> void:
-	sign_label.text = "%s von %s" % [info.themes[world].park, n] if n else info.themes[world].park; sign_label.pixel_size = minf(0.0092, 5.5 / maxf(1, sign_label.font.get_string_size(sign_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sign_label.font_size).x)); sign_label.position = Vector3(0, 3.55, 10.14); sign_label.no_depth_test = true
-	banner.text = "  %s räumt die Stadt auf!  " % n if n else "  Recycling-Chaos  "
+	sign_label.text = Lang.t("%s von %s") % [Lang.t(info.themes[world].park), n] if n else Lang.t(info.themes[world].park); sign_label.pixel_size = minf(0.0092, 5.5 / maxf(1, sign_label.font.get_string_size(sign_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sign_label.font_size).x)); sign_label.position = Vector3(0, 3.55, 10.14); sign_label.no_depth_test = true
+	banner.text = Lang.t("  %s räumt die Stadt auf!  ") % n if n else Lang.t("  Recycling-Chaos  ")
 func _flat(c: String) -> StandardMaterial3D: var m := StandardMaterial3D.new(); m.albedo_color = Color(c); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; return m
 func _label(parent: Node3D, pos: Vector3, size: int, c: Color, px: float, back := Color(0, 0, 0, 0)) -> Label3D:
 	var l := Label3D.new(); l.font = preload("res://fonts/LilitaOne-Regular.ttf"); l.font_size = size; l.modulate = c; l.outline_size = 0; l.pixel_size = px; l.position = pos; l.double_sided = true; parent.add_child(l)

@@ -37,7 +37,9 @@ Drin: fünf Welten mit je 20 Hallen und eigenen Themen, Automaten, Maschinen, Pa
 Fehlt noch: echte Werbung und echte Käufe, beides ist im Spiel als Test gekennzeichnet. Siehe `RELEASE.md`.
 Jede Welt hat fünf Viertel und einen Park auf einer eigenen, unregelmäßigen Karte (`game/map.gd`, Landschaft in `game/land.gd`). Je Viertel vier Hallen und vier Häuser mit Miete; ist alles gebaut, verdient das Viertel 25 % mehr. Der grüne Knopf kennt immer den besten Kauf.
 
-Werbung und Käufe (alles Test): Bestimmte Stufen (10, 25, 50 …) gibt es nach den ersten 25 Bauten nur gegen ein Werbevideo, ohne Internet normal für Münzen. Nach zwölf Bauten kommt eine Vollbild-Werbung, höchstens alle drei Minuten. Statt fester Münzpakete gibt es wechselnde Aktionen mit echter Laufzeit, dazu Tagesbonus und Glücksrad. „Werbefrei“ gibt es nicht. Vor dem Start prüfen: Glücksrad und Pflichtwerbung nach den Regeln der Stores und Werbenetze.
+Sprachen: Deutsch und Englisch. Beim ersten Start zählt die Sprache des Handys, umstellen geht unter Technik. Deutsch steht im Code, Übersetzungen liegen in `lang/*.json`; `game/lang.gd` erklärt, wie eine neue dazukommt, `test/lang.gd` meldet fehlende Texte.
+
+Werbung und Käufe (alles Test): Bestimmte Stufen (10, 25, 50 …) gibt es nach den ersten 25 Bauten nur gegen ein Werbevideo, ohne Internet normal für Münzen. Nach zwölf Bauten wird eine Vollbild-Werbung fällig. Sie kommt nur in ruhigen Momenten (nach einer Schicht, einer Reise oder einem Besucher), nie mitten im Bauen, höchstens alle drei Minuten. Statt fester Münzpakete gibt es wechselnde Aktionen mit echter Laufzeit, dazu Tagesbonus und Glücksrad. „Werbefrei“ gibt es nicht. Vor dem Start prüfen: Glücksrad und Pflichtwerbung nach den Regeln der Stores und Werbenetze.
 
 Ohne Internet läuft das Spiel weiter, aber ohne Werbung, Investoren, Besucher, Extra-Münzen und Shop.
 Der Spielstand der Browser-Fassung wird nicht übernommen.

@@ -36,7 +36,7 @@ func start() -> void:
 	_menu()
 func stop() -> void:
 	on = false; mode = ""; for c in get_children(): c.queue_free()
-	bins = {}; things = {}; s = null; hud.queue_free(); hud = null; m.N.safe.visible = true; m.tag_layer.visible = true; m.home(); m._pose(1000); m._top(); m._write_tags()
+	bins = {}; things = {}; s = null; hud.queue_free(); hud = null; m.N.safe.visible = true; m.tag_layer.visible = true; m.home(); m._pose(1000); m._top(); m._write_tags(); m._full_check()
 func put(n: String, parent: Node3D, pos := Vector3.ZERO, k := 1.0) -> MeshInstance3D: return m.city.put(n, parent, null, pos, k)
 
 # ---- Bedienung ----
@@ -49,34 +49,34 @@ func _hud() -> void:
 	H.tip = Kit.panel(Color("#dff1ff"), 14, Vector2(12, 8), 3); H.tip.mouse_filter = Control.MOUSE_FILTER_IGNORE; H.tt = Kit.wrap("", 15); H.tip.add_child(H.tt); v.add_child(H.tip)
 	H.auto = Kit.button("", Kit.VIOLET, func(): m.w.autoOn = not m.w.autoOn; s.auto.sort = Sort.ROBOT[m.w.robot - 1] if m.w.autoOn else 0.0; _auto(), 14); H.auto.size_flags_horizontal = Control.SIZE_SHRINK_END; v.add_child(H.auto)
 	card = ColorRect.new(); card.color = Color(Kit.INK, 0.45); card.set_anchors_preset(Control.PRESET_FULL_RECT); hud.add_child(card); var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); card.add_child(cc); var box := Kit.panel(Kit.PAPER, 26, Vector2(18, 18), 12); box.custom_minimum_size.x = 352; cc.add_child(box); H.box = Kit.col(10); box.add_child(H.box)
-func _auto() -> void: H.auto.visible = m.w.robot > 0; H.auto.text = "Automat sortiert" if m.w.autoOn else "Automat ist aus"
+func _auto() -> void: H.auto.visible = m.w.robot > 0; H.auto.text = Lang.t("Automat sortiert") if m.w.autoOn else Lang.t("Automat ist aus")
 func _card(title: String, text: String) -> void:
 	card.visible = true; H.top.visible = false; for c in H.box.get_children(): H.box.remove_child(c); c.queue_free()
 	var l := Kit.label(title, 26, Kit.INK, Kit.title); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; H.box.add_child(l); if text: var t := Kit.wrap(text, 16); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; H.box.add_child(t)
 func _button(t: String, c: Color, fn: Callable, ink := Color.WHITE) -> void: var b := Kit.button(t, c, func(): m.sfx.fx("tap"); fn.call(), 18, ink); b.custom_minimum_size.y = 56; H.box.add_child(b)
 func _menu() -> void:
-	mode = "menu"; _load(level); _card("Sonderschicht", Sort.LEVELS[level][9]); var zone := level / 10
+	mode = "menu"; _load(level); _card(Lang.t("Sonderschicht"), Lang.t(Sort.LEVELS[level][9])); var zone := level / 10
 	var tabs := Kit.row(8); H.box.add_child(tabs)
-	for z in 2: var b := Kit.button(["Park", "Recyclinghof"][z], Kit.VIOLET if z == zone else Color("#f3dcae"), func(): m.sfx.fx("tap"); level = z * 10; _last(z); _menu(), 15, Color.WHITE if z == zone else Kit.INK); b.disabled = z == 1 and not open(); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tabs.add_child(b)
-	if not open(): H.box.add_child(Kit.wrap("Der Recyclinghof öffnet nach drei gewonnenen Schichten.", 13, Kit.BROWN))
+	for z in 2: var b := Kit.button([Lang.t("Park"), Lang.t("Recyclinghof")][z], Kit.VIOLET if z == zone else Color("#f3dcae"), func(): m.sfx.fx("tap"); level = z * 10; _last(z); _menu(), 15, Color.WHITE if z == zone else Kit.INK); b.disabled = z == 1 and not open(); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tabs.add_child(b)
+	if not open(): H.box.add_child(Kit.wrap(Lang.t("Der Recyclinghof öffnet nach drei gewonnenen Schichten."), 13, Kit.BROWN))
 	var g := GridContainer.new(); g.columns = 5; g.add_theme_constant_override("h_separation", 6); g.add_theme_constant_override("v_separation", 6); H.box.add_child(g)
 	for k in 10:
 		var i := zone * 10 + k; var b := Kit.button(str(i + 1), Kit.GREEN if i == level else Color("#f3dcae"), func(): m.sfx.fx("tap"); level = i; _menu(), 18, Color.WHITE if i == level else Kit.INK); b.disabled = not unlocked(i); b.custom_minimum_size = Vector2(58, 58); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g.add_child(b)
 		var r := Kit.row(0); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(r); r.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); r.position = Vector2(8, 38); for q in m.w.stars[i]: r.add_child(Kit.icon("star", 13, Color("#ffe27a") if i == level else Color("#d99400")))
-	_button("Schicht %d starten" % (level + 1), Kit.RED, play); _button("Zurück zur Stadt", Color("#f3dcae"), stop, Kit.INK)
+	_button(Lang.t("Schicht %d starten") % (level + 1), Kit.RED, play); _button(Lang.t("Zurück zur Stadt"), Color("#f3dcae"), stop, Kit.INK)
 func _last(z: int) -> void: for i in range(z * 10, z * 10 + 10): if unlocked(i): level = i
 func play() -> void:
-	mode = "play"; prize = 0; doubled = false; m.stats.event("tap", "Schicht starten", m.w); _load(level); card.visible = false; H.top.visible = true; H.name.text = "Schicht %d" % (level + 1); H.tt.text = Sort.LEVELS[level][9]; H.tip.visible = true; _auto(); m.sfx.fx("start")
+	mode = "play"; prize = 0; doubled = false; m.stats.event("tap", "Schicht starten", m.w); _load(level); card.visible = false; H.top.visible = true; H.name.text = Lang.t("Schicht %d") % (level + 1); H.tt.text = Lang.t(Sort.LEVELS[level][9]); H.tip.visible = true; _auto(); m.sfx.fx("start")
 func pause() -> void:
 	if mode != "play" or s.status != "play": return
-	mode = "pause"; _card("Pause", ""); _button("Weiter", Kit.RED, func(): mode = "play"; card.visible = false; H.top.visible = true); _button("Neu starten", Color("#f3dcae"), play, Kit.INK); _button("Aufhören", Color("#f3dcae"), _menu, Kit.INK)
+	mode = "pause"; _card(Lang.t("Pause"), ""); _button(Lang.t("Weiter"), Kit.RED, func(): mode = "play"; card.visible = false; H.top.visible = true); _button(Lang.t("Neu starten"), Color("#f3dcae"), play, Kit.INK); _button(Lang.t("Aufhören"), Color("#f3dcae"), _menu, Kit.INK)
 func _end() -> void:
-	mode = "end"; var won := s.status == "won"; _card("Geschafft!" if won else "Zu viel danebengegangen", "Du bekommst %s Münzen." % Rules.fmt(prize))
+	mode = "end"; var won := s.status == "won"; _card(Lang.t("Geschafft!") if won else Lang.t("Zu viel danebengegangen"), Lang.t("Du bekommst %s Münzen.") % Rules.fmt(prize))
 	if won: var r := Kit.row(6); r.alignment = BoxContainer.ALIGNMENT_CENTER; H.box.add_child(r); H.box.move_child(r, 1); for i in 3: r.add_child(Kit.icon("star", 46, Color("#ffb21e") if i < s.stars() else Color("#e4d3ac")))
-	if not doubled and m.net.on: _button("Verdoppeln (Werbung)", Kit.VIOLET, func(): m.ad("noch einmal %s Münzen" % Rules.fmt(prize), "Schicht verdoppeln", _double))
-	if won and level < 19 and unlocked(level + 1): _button("Nächste Schicht", Kit.RED, func(): level += 1; _menu())
-	else: _button("Noch einmal", Kit.RED, play)
-	_button("Zurück zur Stadt", Color("#f3dcae"), stop, Kit.INK)
+	if not doubled and m.net.on: _button(Lang.t("Verdoppeln (Werbung)"), Kit.VIOLET, func(): m.ad(Lang.t("noch einmal %s Münzen") % Rules.fmt(prize), "Schicht verdoppeln", _double))
+	if won and level < 19 and unlocked(level + 1): _button(Lang.t("Nächste Schicht"), Kit.RED, func(): level += 1; _menu())
+	else: _button(Lang.t("Noch einmal"), Kit.RED, play)
+	_button(Lang.t("Zurück zur Stadt"), Color("#f3dcae"), stop, Kit.INK)
 
 func _double() -> void: if on and mode == "end" and not doubled: doubled = true; m.give(prize); _end()
 
@@ -87,11 +87,11 @@ func _load(i: int) -> void:
 	things = {}; bins = {}; ending = 0; s = Sort.new(); s.setup(i, randf, m.w.up, m.w.managers, m.w.robot if m.w.autoOn else 0); var n := s.bins.size(); var k := 0
 	for q in s.bins:
 		var size: float = [0, 0, 1.4, 1.2, 1.0][n]; var g := Node3D.new(); add_child(g); g.position = Vector3((k - (n - 1) / 2.0) * 2.12 * [0, 0, 1.75, 1.34, 1.0][n], LOW, BZ); g.scale = Vector3.ONE * size; var c := Sort.MATS.find(q); put("s_bin_%d" % c, g)
-		var ink := Color.WHITE if c > 1 else Kit.INK; var l: Label3D = m.city._label(g, Vector3(0, 0.76, 0.79), 90, ink, 0.0045); l.text = Sort.NAMES[c]; var t: Label3D = m.city._label(g, Vector3(0, 0.36, 0.79), 90, ink, 0.0037)
+		var ink := Color.WHITE if c > 1 else Kit.INK; var l: Label3D = m.city._label(g, Vector3(0, 0.76, 0.79), 90, ink, 0.0045); l.text = Lang.t(Sort.NAMES[c]); var t: Label3D = m.city._label(g, Vector3(0, 0.36, 0.79), 90, ink, 0.0037)
 		var ram := put("s_ram", g, Vector3(0, 3.4, 0)); ram.visible = false; bins[q] = {g = g, t = t, ram = ram, size = size, c = c, items = [], hop = 0.0}; k += 1
 	_labels()
 func _labels() -> void:
-	for q in bins: var b: Dictionary = bins[q]; var r: Dictionary = s.bins[q]; b.t.text = "PRESSEN!" if r.count >= r.cap else "%d von %d" % [r.count, r.cap]
+	for q in bins: var b: Dictionary = bins[q]; var r: Dictionary = s.bins[q]; b.t.text = Lang.t("PRESSEN!") if r.count >= r.cap else Lang.t("%d von %d") % [r.count, r.cap]
 func _x(x: float) -> float: return -HALF + 0.25 + x * (HALF * 2 - 0.25)
 func _slot(i: int, cap: int) -> Vector3: var row := 3 if cap > 4 else 2; return Vector3((i % row - (row - 1) / 2.0) * (0.5 if row == 3 else 0.72), 0.35 + (i / row) * 0.72, 0.05 + (i % 2) * 0.12)
 func _fly(o: Node3D, to: Vector3, h: float, secs: float, end: Callable) -> void:
@@ -105,18 +105,18 @@ func _events() -> void:
 		match e.type:
 			"sort":
 				var b: Dictionary = bins[e.mat]; var o: Node3D = things[e.item.id]; things.erase(e.item.id); var at := _slot(b.items.size(), s.bins[e.mat].cap); b.items.append(o)
-				_fly(o, b.g.position + at * b.size, 1.6, 0.24, func(): o.reparent(b.g); o.position = at; o.rotation = Vector3(0, at.x * 3, 0.15); o.scale = Vector3.ONE * 0.62; b.hop = 1.0)
+				_fly(o, b.g.position + at * b.size, 1.6, 0.24, func(): if is_instance_valid(b.g): o.reparent(b.g); o.position = at; o.rotation = Vector3(0, at.x * 3, 0.15); o.scale = Vector3.ONE * 0.62; b.hop = 1.0)
 				m.sfx.hit(72 + [0, 2, 4, 7, 9][s.combo % 5] + (12 if s.combo > 9 else 0), 0.28); if e.full: m.sfx.hit(91, 0.25, 0.1)
-				if s.combo > 4 and s.combo % 5 == 0: m.note("Serie ×%d" % mini(5, 1 + s.combo / 5), position + Vector3(0, 1.8, 0), true)
+				if s.combo > 4 and s.combo % 5 == 0: m.note(Lang.t("Serie ×%d") % mini(5, 1 + s.combo / 5), position + Vector3(0, 1.8, 0), true)
 			"press":
 				var b: Dictionary = bins[e.mat]; var old: Array = b.items; b.items = []; b.ram.visible = true; b.ram.position.y = 3.4; var q: Tween = b.ram.create_tween(); q.tween_property(b.ram, "position:y", 0.75, 0.16).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 				q.tween_callback(_stamp.bind(b, old))
 				q.tween_interval(0.12); q.tween_property(b.ram, "position:y", 3.4, 0.3); q.tween_callback(func(): b.ram.visible = false); m.note("+%d" % (e.cap * 10), position + b.g.position + Vector3(0, 3.4, 0))
 			"wrong", "spill":
 				var o: Node3D = things[e.item.id]; things.erase(e.item.id); var bad: bool = e.type == "wrong"; var to: Vector3 = bins[e.mat].g.position + Vector3(0, 3, 0) if bad else Vector3(HALF + 1.6, LOW, 2.5); shake = 0.7; m.sfx.file("slam", 0.35, 0.6); Input.vibrate_handheld(80)
-				m.note({"battery": "Batterie!", "yogurt": "Erst trennen!"}.get(e.item.kind, "Falsche Tonne!") if bad else "Verpasst!", position + (to if bad else Vector3(HALF - 1.2, 1.6, 0)))
+				m.note({"battery": Lang.t("Batterie!"), "yogurt": Lang.t("Erst trennen!")}.get(e.item.kind, Lang.t("Falsche Tonne!")) if bad else Lang.t("Verpasst!"), position + (to if bad else Vector3(HALF - 1.2, 1.6, 0)))
 				_fly(o, to, 1.4, 0.25, func(): _fly(o, to + Vector3(1.5, -6, 5), 2.5, 0.6, o.queue_free) if bad else o.queue_free())
-			"hazard", "cash": var o: Node3D = things[e.item.id]; things.erase(e.item.id); m.sfx.fx("cash" if e.type == "cash" else "start"); m.city.burst(position + o.position, m.GOLD if e.type == "cash" else ["#ff7a12", "#ffffff"], 20, 5); m.note("+%d Münzen" % Sort.CASH if e.type == "cash" else "Sicher!", position + o.position + Vector3(0, 1, 0)); _fly(o, o.position + Vector3(0, 7, -3), 1.0, 0.5, o.queue_free)
+			"hazard", "cash": var o: Node3D = things[e.item.id]; things.erase(e.item.id); m.sfx.fx("cash" if e.type == "cash" else "start"); m.city.burst(position + o.position, m.GOLD if e.type == "cash" else ["#ff7a12", "#ffffff"], 20, 5); m.note(Lang.t("+%d Münzen") % Sort.CASH if e.type == "cash" else Lang.t("Sicher!"), position + o.position + Vector3(0, 1, 0)); _fly(o, o.position + Vector3(0, 7, -3), 1.0, 0.5, o.queue_free)
 			"split": things[e.item.id].mesh = City.model("item_cup"); m.sfx.fx("start"); m.city.burst(position + things[e.item.id].position, ["#ffffff", "#ff3f7a"], 14, 4)
 			"won", "lost":
 				var c := s.coins(); prize = ceilf(maxf(c, Rules.rate(m.w, false) * c * 1.2)); m.w.coins += prize; m.w.earned += prize; ending = 1.1; m.stats.event("tap", "Schicht gewonnen" if e.type == "won" else "Schicht verloren", m.w)

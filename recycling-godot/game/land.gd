@@ -23,7 +23,7 @@ var clouds := []
 var masts := Brush.new()
 var movers := []
 var t := 0.0
-static func home_name(world: int, i: int) -> String: return "%s %d" % [STREETS[world][i / 4], i % 4 + 1]
+static func home_name(world: int, i: int) -> String: return "%s %d" % [Lang.t(STREETS[world][i / 4]), i % 4 + 1]
 func _mat(dim := 0.0) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = preload("res://shaders/land.gdshader"); m.set_shader_parameter("noise", preload("res://models/noise.png")); m.set_shader_parameter("dim", dim); return m
 func col(i: int) -> Color: return Color(look[i])
 func show_mesh(m: Mesh, shadow := true, on: Node3D = self) -> MeshInstance3D:

@@ -20,6 +20,7 @@ func drag(a: Vector2, b: Vector2, steps := 6) -> void:
 func _initialize() -> void:
 	run()
 func run() -> void:
+	Lang.code = "de"; Lang.words = {}
 	# Erster Start: Name, Einführung, erste Halle
 	await fresh({}); ok("fragt nach dem Namen", m.naming and m.N.yes.disabled); m.N.name.text = "  Kim  "; m.N.name.text_changed.emit("Kim"); press("Los geht's"); ok("Name übernommen", m.w.name == "Kim" and m.city.sign_label.text.contains("Kim"))
 	for i in m.TOUR.size(): await wait(0.05); press("Weiter" if i < m.TOUR.size() - 1 else "Spielen")
@@ -70,7 +71,7 @@ func run() -> void:
 	m.open("side"); press("Werbung: fertig"); await film(); press("Abholen"); c = m.w.coins; ok("Nebenaufgabe einmal", m.w.side.list[0].got and not Rules.side_claim(m.w, 0)); press("Mal 5"); await film(); ok("Mal 5 gutgeschrieben", m.w.coins > c)
 	for q in m.w.side.list: q.got = true
 	m.open("side"); press("Werbung: öffnen"); await film(); ok("Truhe einmal offen", m.w.side.chest and not Rules.chest_open(m.w, m.now())); press("Werbung: sofort"); await film(); ok("neue Nebenaufgaben", not m.w.side.chest)
-	m.open("shop"); c = m.w.coins; ok("Keine Münzliste, kein „Werbefrei“", not m.N.list.find_children("*", "Label", true, false).any(func(o): return o.text.contains("Werbefrei") or o.text.contains("Handvoll"))); press("2,99"); press("Kostenlos testen"); ok("Testkauf", m.w.coins > c and Rules.boosted(m.w, m.now())); m.open("")
+	m.open("shop"); c = m.w.coins; ok("Keine Münzliste, kein „Werbefrei“", not m.N.list.find_children("*", "Label", true, false).any(func(o): return o.text.contains("Werbefrei") or o.text.contains("Handvoll"))); m._deal_buy(Rules.DEALS[0][0]); press("Kostenlos testen"); ok("Testkauf", m.w.coins > c and Rules.boosted(m.w, m.now())); m.open("")
 	# Häuser und Miete
 	m.w.homes.fill(0); m.w.coins = 1e12; var r0 := Rules.rate(m.w); m.choose("home0"); ok("Haus-Fenster mit Straßenname", m.N.pn.text == Land.home_name(0, 0)); press("Kaufen"); ok("Haus gekauft, bringt Miete", m.w.homes[0] == 1 and Rules.rate(m.w) > r0 and Rules.rents(m.w) > 0); press("Ausbauen"); ok("Haus ausgebaut", m.w.homes[0] == 2); m.pick("")
 	m.w.auto = m.w.auto.duplicate(); var autos: Dictionary = m.w.auto; m.w.auto = {}; for id in Rules.IDS: m.w.auto[id] = false; m.w.prog[id] = 0.0
@@ -83,7 +84,7 @@ func run() -> void:
 	var hc: float = m.w.count.get("hall", 0.0); m.w.count.hall = 99.0; m.w.halls.sort = 9; m.w.coins = 1e12; m.choose("sort"); c = m.w.coins; pay1 = Rules.pay(m.w, "sort"); ok("Stufe 10 nur mit Werbung", m.N.build.text.contains("Werbevideo") and not m.N.many.visible); press("Stufe 10 gratis"); await film(); ok("Werbestufe gratis und doppelt", m.w.halls.sort == 10 and m.w.coins >= c and Rules.pay(m.w, "sort") > pay1 * 2)
 	m.w.halls.sort = 8; m.amount = 10; m._panel(); press("Ausbauen +1"); ok("×10 hält vor der Werbestufe an", m.w.halls.sort == 9); m.amount = 1; m.net.put(false); m._panel(); press("Ausbauen +1"); ok("offline: Werbestufe normal kaufbar", m.w.halls.sort == 10); m.net.put(true); m.pick(""); m.w.halls.sort = 5; m.w.count.hall = hc
 	# Vollbild-Werbung nach vielen Bauten, nie sofort hintereinander
-	m.built = m.FULL_EVERY; m.last_ad = 0.0; m._full_check(); await wait(2.4); ok("Vollbild-Werbung nach %d Bauten" % m.FULL_EVERY, m.N.full.visible and m.N.f3.disabled); m.full_left = 0.01; await wait(0.1); c = m.w.coins; press("Weiterspielen"); ok("  mit Dankeschön", not m.N.full.visible and m.w.coins > c); m.built = 99; m._full_check(); ok("  danach drei Minuten Ruhe", m.full_in < 0); m.built = 0
+	m.built = m.FULL_EVERY; m.last_ad = 0.0; m.w.coins = 1e12; m.choose("sort"); press("Ausbauen +1"); m.pick(""); m.w.halls.sort = 5; await wait(2.0); ok("mitten im Bauen keine Werbung", not m.N.full.visible); m._full_check(); m.pick("sort"); await wait(1.7); ok("wer weiterspielt, wird nicht unterbrochen", not m.N.full.visible and m.built > 0); m.pick(""); m._full_check(); await wait(2.4); ok("Vollbild-Werbung nach %d Bauten" % m.FULL_EVERY, m.N.full.visible and m.N.f3.disabled); m.full_left = 0.01; await wait(0.1); c = m.w.coins; press("Weiterspielen"); ok("  mit Dankeschön", not m.N.full.visible and m.w.coins > c); m.built = 99; m._full_check(); ok("  danach drei Minuten Ruhe", m.full_in < 0); m.built = 0
 	# Tagesbonus und Glücksrad
 	m.open("gift"); c = m.w.coins; press("Mal 3"); await film(); ok("Tagesbonus dreifach, nur einmal", m.w.coins >= c + 300 and not Rules.daily_ready(m.w, m.now()) and Rules.daily_claim(m.w, m.now()) == 0); m.open("wheel"); press("Gratis drehen"); await wait(4.2); ok("Glücksrad gedreht", m.w.wheel.n == 1 and m.N.box.visible); press("Super!")
 	for k in 3: m.open("wheel"); press("Noch einmal drehen"); await film(); await wait(4.2); press("Super!")
@@ -134,6 +135,9 @@ func run() -> void:
 	var s = m.stats; ok("Werbung gezählt", s.amount("ad_offer") >= 5 and s.amount("ad_done") == s.amount("ad_offer") and s.amount("ad_done", "Investor") == 1); ok("Kauf gezählt", s.amount("buy_done", "Starterpaket") == 1 and s.d.log.any(func(e): return e.name == "buy_done" and absf(e.value - 2.99) < 0.001))
 	m._deal_buy("mega"); press("Abbrechen"); ok("Abbruch gezählt", s.amount("buy_cancel", Rules.deal("mega")[1]) == 1 and s.amount("buy_done", Rules.deal("mega")[1]) == 0); m.open("shop"); m.w.free = 0.0; m.open("shop"); press("Ansehen"); press("Abbrechen"); ok("Werbung abgebrochen", s.amount("ad_cancel", "Gratis-Münzen") == 1)
 	ok("Tipps gezählt", s.amount("tap", "Ausbauen") > 0 and s.amount("tap", "Halle") > 0); ok("nichts zum Senden ohne Server", s.d.queue.is_empty()); m.open("stats"); await wait(0.1); ok("Auswertung", m.N.list.get_child_count() > 12 and m.N.list.get_combined_minimum_size().x <= m.N.scroll.size.x + 1); m.open("")
+	# Sprache wechseln: alles sofort auf Englisch und wieder zurück
+	m.speak("en"); await wait(0.6); var en: String = " ".join(m.ui.find_children("*", "Label", true, false).map(func(o): return o.text)); ok("Englisch", m.N.sn.text == "Automation and machines" and en.contains("Plants") and not en.contains("Hallen") and Rules.fmt(1.5e6) == "1.5 M" and Rules.fmt(1234) == "1,234" and Lang.euro("2,99 €") == "€2.99")
+	m.open("shop"); ok("Shop auf Englisch", m.N.list.find_children("*", "Button", true, false).any(func(o): return o.text.begins_with("€"))); m.open(""); m.w.coins = 1e12; m.choose("sort"); var hs: int = m.w.halls.sort; press("Upgrade +1"); ok("nach dem Wechsel spielbar", m.w.halls.sort == hs + 1); m.pick(""); m.w.name = "Kim"; m.city.set_player("Kim"); ok("Schild am Park", m.city.sign_label.text == "Park of Kim"); m.speak("de"); await wait(0.5); ok("wieder Deutsch", m.N.sn.text == "Automaten und Maschinen" and m.city.sign_label.text == "Park von Kim"); m.open("")
 	# Speichern und wieder laden
 	var t: Dictionary = Rules.tidy(JSON.parse_string(JSON.stringify(m.w, "", true, true)), m.now()); if t.halls != m.w.halls or t.coins != m.w.coins or t.medals != m.w.medals: print("     ", t.halls == m.w.halls, t.medals == m.w.medals, " ", t.coins - m.w.coins, " ", m.w.coins)
 	ok("Spielstand gleich", absf(t.coins - m.w.coins) <= m.w.coins * 1e-14 and t.medals == m.w.medals and t.worlds[1] != null and t.halls == m.w.halls)

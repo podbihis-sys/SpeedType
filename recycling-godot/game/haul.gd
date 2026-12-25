@@ -43,7 +43,7 @@ func _add(role: String) -> bool:
 	if role != "free": var l := city._label(c.node, Vector3(0, 2.15, 0), 64, Color.WHITE, 0.0072); l.text = _task(ROLES.find(role)); l.outline_size = 20; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	return true
 func _task(i: int) -> String: # was auf dem Schild steht
-	var n: Array = Rules.WORLDS[city.world].halls; return ["Müllabfuhr", "Fährt zu: %s" % n[1], "Fährt zu: %s" % n[2], "Fährt zum Kunden"][i]
+	var n: Array = Rules.WORLDS[city.world].halls; return [Lang.t("Müllabfuhr"), Lang.t("Fährt zu: %s") % Lang.t(n[1]), Lang.t("Fährt zu: %s") % Lang.t(n[2]), Lang.t("Fährt zum Kunden")][i]
 func goods(id: String) -> String:
 	if not city.world: return GOODS.get(id, "w_crate_0")
 	var q: Array = Plants.ALL[city.world][Rules.at(id)]; return "w_crate_%d" % (Rules.at(id) % 3) if q[3] == "road" or Plant.LOTS.has(q[5]) else Plant.model_name(q[5], 0)
@@ -81,7 +81,7 @@ func _send(q: Truck, w: Dictionary) -> void: # nächstes Ziel suchen
 			if not q.to: _visit(q, w.land)
 	elif q.load == "waste": q.to = ROLES[1]
 	elif q.to == "kunde":
-		_visit(q, w.land); if q.home and not q.sign: var p := _tub(0, q.home); q.sign = Node3D.new(); _street(q).add_child(q.sign); q.sign.position = p + Vector3(q.home.q * 0.2, 0, -1.15); city.put("person_%d" % ((q.home.i + 3) % 8), q.sign, null, Vector3.ZERO, 0.95, 0.0 if q.home.q > 0 else PI); var l := city._label(q.sign, Vector3(0, 2.3, 0), 80, Color("#ffd02e"), 0.0085); l.text = "Kunde"; l.outline_size = 22; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_visit(q, w.land); if q.home and not q.sign: var p := _tub(0, q.home); q.sign = Node3D.new(); _street(q).add_child(q.sign); q.sign.position = p + Vector3(q.home.q * 0.2, 0, -1.15); city.put("person_%d" % ((q.home.i + 3) % 8), q.sign, null, Vector3.ZERO, 0.95, 0.0 if q.home.q > 0 else PI); var l := city._label(q.sign, Vector3(0, 2.3, 0), 80, Color("#ffd02e"), 0.0085); l.text = Lang.t("Kunde"); l.outline_size = 22; l.outline_modulate = Color("#2b2140"); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	if q.home: _go(q, city._before(q.home), -1.0)
 	elif q.to and w.halls.get(q.to, 0) > 0: _go(q, edge_of(q.to), STOP)
 func _free(q: Truck) -> void: for k in busy.keys(): if busy[k] == q: busy.erase(k)

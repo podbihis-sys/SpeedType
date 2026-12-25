@@ -62,17 +62,21 @@ canvas { display: block; outline: none; }
 <script src="index.js"></script>
 <script>
 {
+  // Sprache wie im Spiel (game/lang.gd): gewählte, sonst die des Geräts
+  const DE = ((() => { try { return localStorage.getItem('rc_lang'); } catch { return null; } })() || navigator.language || 'en').startsWith('de');
+  const T = DE ? null : { loud: 'Tap for sound', skip: 'Skip', again: 'Reload', text: 'Connecting …' };
+  if (T) { document.documentElement.lang = 'en'; for (const id in T) document.getElementById(id).textContent = T[id]; const f = document.getElementById('name'); f.placeholder = 'Your name'; f.setAttribute('aria-label', 'Your name'); document.getElementById('bar').setAttribute('aria-label', 'Loading progress'); }
   const $ = (id) => document.getElementById(id), plain = window.fetch.bind(window), PACKED = { 'index.wasm': ['engine.gz', __GZWASM__], 'index.pck': ['data.gz', __GZPCK__] };
-  const all = PACKED['index.wasm'][1] + PACKED['index.pck'][1], mb = (n) => (n / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const all = PACKED['index.wasm'][1] + PACKED['index.pck'][1], mb = (n) => (n / 1e6).toLocaleString(DE ? 'de-DE' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   let got = 0, over = false, at = 0;
   const count = () => {
     const p = Math.min(1, got / all); $('bar').setAttribute('aria-valuenow', Math.round(p * 100));
-    if (!over) $('text').textContent = p < 1 ? `${mb(got)} / ${mb(all)} MB heruntergeladen` : 'Fertig geladen, gleich geht es los!';
+    if (!over) $('text').textContent = p < 1 ? `${mb(got)} / ${mb(all)} MB ${DE ? 'heruntergeladen' : 'downloaded'}` : DE ? 'Fertig geladen, gleich geht es los!' : 'Ready, here we go!';
   };
   // LKW und Balken gleiten gemeinsam hinterher: nur vorwärts, ein Schritt je Bild, nichts springt
   const wide = $('bar').clientWidth, glide = () => { if (!$('load')) return; at = Math.max(at, Math.min(1, at + (got / all - at) * 0.12)); const x = Math.round(at * wide); $('fill').style.transform = `translate3d(${x - wide}px,0,0)`; $('lane').style.transform = `translate3d(${x}px,0,0)`; requestAnimationFrame(glide); }; glide();
-  const TIPS = ['Tippe eine Halle an, dann läuft sie los.', 'Ein Automat lässt eine Halle von allein laufen.', 'Deine Stadt verdient weiter, wenn du weg bist.', 'In der Schicht sortierst du selbst am Band.', 'Jede Welt hat eigene Hallen. Schau dir die Schrottwüste an!'];
-  let k = Math.floor(Math.random() * TIPS.length); const tip = () => { $('tip').textContent = 'Tipp: ' + TIPS[k++ % TIPS.length]; }; tip(); const turn = setInterval(tip, 4000);
+  const TIPS = !DE ? ['Tap a plant to get it going.', 'Automation makes a plant run by itself.', 'Your city keeps earning while you are away.', 'In the shift you sort by hand at the belt.', 'Every world has its own plants. Take a look at the Scrap Desert!'] : ['Tippe eine Halle an, dann läuft sie los.', 'Ein Automat lässt eine Halle von allein laufen.', 'Deine Stadt verdient weiter, wenn du weg bist.', 'In der Schicht sortierst du selbst am Band.', 'Jede Welt hat eigene Hallen. Schau dir die Schrottwüste an!'];
+  let k = Math.floor(Math.random() * TIPS.length); const tip = () => { $('tip').textContent = (DE ? 'Tipp: ' : 'Tip: ') + TIPS[k++ % TIPS.length]; }; tip(); const turn = setInterval(tip, 4000);
   const fail = (t) => { over = true; $('load').classList.add('bad'); clearInterval(turn); show.stop(); $('loud').hidden = $('skip').hidden = $('bar').hidden = $('tip').hidden = true; $('text').textContent = t; $('again').hidden = false; };
   $('again').onclick = () => location.reload();
   // Engine und Spieldaten liegen gepackt daneben: Bytes beim Laden zählen, dann entpacken
@@ -137,9 +141,9 @@ canvas { display: block; outline: none; }
   const reel = plain('intro.' + kind).then((r) => { if (!r.ok) throw new Error('Video fehlt'); return r.blob(); }).then((d) => { if (!$('film')) return; film.src = URL.createObjectURL(new Blob([d], { type: 'video/' + kind })); return calm ? null : film.play(); }).catch((e) => console.warn('Intro-Video: ' + e.message));
   const scene = Promise.all([plain('show.json').then((r) => r.json()), pic.decode(), Promise.race([reel, new Promise((r) => setTimeout(r, 4000))])]).then(([q]) => { if (over) return; show.plan = q; show.start(); show.join(); }).catch((e) => { console.error(e); show.state = 'done'; leave(); });
   const missing = Engine.getMissingFeatures({ threads: false });
-  if (missing.length || !window.DecompressionStream) fail('Dieser Browser ist zu alt für das Spiel. Bitte Chrome oder Safari aktualisieren.');
+  if (missing.length || !window.DecompressionStream) fail(DE ? 'Dieser Browser ist zu alt für das Spiel. Bitte Chrome oder Safari aktualisieren.' : 'This browser is too old for the game. Please update Chrome or Safari.');
   else Promise.race([Promise.all([scene, tune, reel]), new Promise((r) => setTimeout(r, 8000))]).then(() => new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', experimentalVK: false, fileSizes: { 'index.pck': __PCK__, 'index.wasm': __WASM__ }, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false })
-    .startGame()).then(() => { ready = true; if (show.state === 'play' && keep.get('rc_seen')) $('skip').hidden = false; show.finish(); leave(); }, (e) => { console.error(e); fail('Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.'); });
+    .startGame()).then(() => { ready = true; if (show.state === 'play' && keep.get('rc_seen')) $('skip').hidden = false; show.finish(); leave(); }, (e) => { console.error(e); fail(DE ? 'Das Spiel konnte nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.' : 'The game could not be loaded. Check your connection and try again.'); });
 }
 </script>
 </body>

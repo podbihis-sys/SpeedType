@@ -19,7 +19,7 @@ func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT); plan = load("res://intro/show.json").data; sheet = load("res://intro/show.webp"); blur = load("res://intro/blur.webp"); add_child(song); add_child(film); film.show_behind_parent = true; film.expand = true; film.mouse_filter = MOUSE_FILTER_IGNORE; film.stream = load("res://intro/intro.ogv"); film.play()
 	var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json")) if FileAccess.file_exists("user://save.json") else null
 	mute = d is Dictionary and d.get("mute", false); song.stream = load("res://sounds/intro.ogg"); song.volume_db = -80.0 if mute else -1.0; song.play()
-	if d is Dictionary and d.get("name", ""): skip = Kit.button("Überspringen", Color("#2b1b3dcc"), _stop, 12, Color.WHITE); add_child(skip); skip.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 14); skip.position.y = 14 + DisplayServer.get_display_safe_area().position.y * size.y / maxf(1, DisplayServer.window_get_size().y)
+	if d is Dictionary and d.get("name", ""): skip = Kit.button(Lang.t("Überspringen"), Color("#2b1b3dcc"), _stop, 12, Color.WHITE); add_child(skip); skip.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 14); skip.position.y = 14 + DisplayServer.get_display_safe_area().position.y * size.y / maxf(1, DisplayServer.window_get_size().y)
 	ResourceLoader.load_threaded_request("res://game/main.tscn")
 func _stop() -> void: song.stop(); t = plan.len; skip.visible = false
 func _process(dt: float) -> void:
@@ -54,6 +54,6 @@ func _draw() -> void:
 		else: draw_rect(box, Color(a.c))
 	draw_set_transform(Vector2.ZERO); draw_rect(Rect2(0, r.end.y, size.x, size.y - r.end.y), dark); u = size.y / 844.0; var f: Font = bold; var y := (r.end.y + size.y) / 2 - u * 24; var l := minf(300 * u, size.x * 0.8); var x := mid.x - l / 2
 	draw_style_box(_bar(Color("#ffffff2e"), 9 * u), Rect2(x, y, l, 16 * u)); draw_style_box(_bar(Color("#ffc72e"), 9 * u), Rect2(x, y, maxf(16 * u, l * t / plan.len), 16 * u))
-	draw_string(f, Vector2(0, y + 40 * u), "Tipp: " + TIPS[int(t / 4) % TIPS.size()], HORIZONTAL_ALIGNMENT_CENTER, size.x, int(13 * u), Color.WHITE)
+	draw_string(f, Vector2(0, y + 40 * u), Lang.t("Tipp: ") + Lang.t(TIPS[int(t / 4) % TIPS.size()]), HORIZONTAL_ALIGNMENT_CENTER, size.x, int(13 * u), Color.WHITE)
 func _stage() -> Rect2: var k := minf(size.x / plan.w, (size.y - size.y * 0.15) / plan.h); return Rect2((size.x - plan.w * k) / 2, 0, plan.w * k, plan.h * k) # Video oben, Ladebalken darunter
 func _bar(c: Color, r: float) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(int(r)); return s

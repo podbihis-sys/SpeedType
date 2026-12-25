@@ -1,4 +1,5 @@
 // Spielt alle 20 Schichten mehrfach mit den Browser-Regeln und den Godot-Regeln und vergleicht jeden Schritt
+process.env.RC_LANG = 'de';
 const { execFileSync } = require('child_process'), path = require('path'), L = require('../../recycling-chaos/logic.js'), godot = process.env.GODOT || 'godot';
 const lcg = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647, sum = [];
 for (let run = 0; run < 100; run++) {
