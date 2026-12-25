@@ -81,7 +81,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and w: store(); stats.store(); shift.pause()
 func _load_city() -> void:
 	if city: city.queue_free()
-	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w); city.haul.sold.connect(_sold)
+	city = City.new(); add_child(city); city.setup(w.world, w.name); city.refresh(w); city.haul.sold.connect(_sold); city.show_cups(w.cups, Weekly.LIST); find_week = -1
 
 # ---- Kamera ----
 func view() -> Vector2: return get_viewport().get_visible_rect().size
@@ -121,6 +121,8 @@ func tap_at(s: Vector2) -> void:
 		for o in (city.flames if visit.kind == "fire" else city.waste if visit.kind == "clean" else []): if o.visible and screen(o.global_position).distance_to(s) < 44: _collect(o); return
 	var best := ""; var near := INF # Schilder zuerst, mit etwas Rand für dicke Finger
 	for id in tags: if tags[id].b.visible: var r := Rect2(tags[id].b.position, tags[id].b.size).grow(7); var d := r.get_center().distance_to(s); if r.has_point(s) and d < near: near = d; best = id
+	if not best: # Fundstück zum Wochen-Event
+		for o in city.finds: if o.visible and not far_out() and screen(o.global_position + Vector3(0, 0.7, 0)).distance_to(s) < 38: _find(o); return
 	choose(best if best else city.hit(cam.project_ray_origin(s), cam.project_ray_normal(s), w.land))
 
 # ---- Schilder: überlappen nie ----
@@ -156,7 +158,7 @@ func _look(q: Dictionary, kind: String, can: bool, n: String, t: String) -> void
 	q.p.add_theme_stylebox_override("panel", Kit.style(back, 13, 0, Vector2(6, 5), Kit.SUN if picked == q.b.get_meta("id") else Color.WHITE, 4)); q.n.add_theme_stylebox_override("panel", Kit.style(Kit.GREEN if can else Color("#2f86ea") if kind in ["hall", "park", "tap", "home", "film"] else Kit.INK if kind == "npc" else Color("#a8997a"), 8, 0, Vector2(7, 2))); q.tl.add_theme_color_override("font_color", Color.WHITE if light else Kit.INK)
 func _place_tags() -> void:
 	var size := view(); var used: Array[Rect2] = [Rect2(screen(city.green.to_global(Vector3(-3.2, 4.3, 10))), Vector2.ZERO).expand(screen(city.green.to_global(Vector3(3.2, 2.75, 10))))]; var up: float = N.head.get_global_rect().end.y + 6; var down: float = (N.plot if N.plot.visible else N.talk if N.talk.visible else N.dock).get_global_rect().position.y - 4
-	for k in ["side", "shift", "map", "best", "deal", "wheel", "gift"]: if N[k].is_visible_in_tree(): used.append(N[k].get_global_rect().grow(4))
+	for k in ["side", "shift", "map", "best", "deal", "wheel", "gift", "event"]: if N[k].is_visible_in_tree(): used.append(N[k].get_global_rect().grow(4))
 	var list := tags.values(); list.sort_custom(func(a, b): return a.rank < b.rank)
 	for q in list:
 		var ok := false; var id: String = q.b.get_meta("id")
@@ -198,6 +200,7 @@ func _build_ui() -> void:
 	else: overview()))
 	var quick := Kit.col(8); quick.mouse_filter = Control.MOUSE_FILTER_IGNORE; gap.add_child(quick); quick.set_anchors_preset(Control.PRESET_TOP_RIGHT); quick.grow_horizontal = Control.GROW_DIRECTION_BEGIN; quick.offset_top = 10
 	quick.add_child(_tool("deal", "sale", "", func(): act("Aktion"); promo())); quick.add_child(_tool("gift", "gift", Lang.t("Bonus"), func(): act("Tagesbonus"); open("gift"))); quick.add_child(_tool("wheel", "wheel", Lang.t("Glücksrad"), func(): act("Glücksrad"); open("wheel"))); Kit.paint(N.deal, Color("#ff4f86")); N.deal_t = N.deal.find_children("*", "Label", true, false)[0]; N.deal_t.add_theme_color_override("font_color", Color.WHITE); N.deal.find_children("*", "TextureRect", true, false)[0].modulate = Color.WHITE
+	var ev := _tool("event", "cup", "", func(): act("Event"); open("event")); gap.add_child(ev); ev.set_anchors_preset(Control.PRESET_TOP_LEFT); ev.offset_top = 10; N.event_t = ev.find_children("*", "Label", true, false)[0]; N.event_t.add_theme_color_override("font_color", Color.WHITE); ev.find_children("*", "TextureRect", true, false)[0].modulate = Color.WHITE; ev.visible = false
 	var sp := Control.new(); sp.custom_minimum_size.y = 8; sp.mouse_filter = Control.MOUSE_FILTER_IGNORE; all.add_child(sp)
 	# Bautafel
 	N.plot = Kit.panel(Kit.PAPER, 22, Vector2(16, 12), 8); all.add_child(N.plot); var v := Kit.col(8); N.plot.add_child(v); var ph := Kit.row(8); v.add_child(ph); N.pn = Kit.label("", 22, Kit.INK, Kit.title); ph.add_child(N.pn); N.pl = Kit.label("", 15, Kit.BROWN); N.pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ph.add_child(N.pl); ph.add_child(_close(func(): pick("")))
@@ -370,7 +373,7 @@ func open(name_: String) -> void:
 	if name_: pick(""); if N.talk.visible: _talk(false)
 	var fresh := name_ != sheet; sheet = name_; N.sheet.visible = name_ != ""; for c in N.list.get_children(): N.list.remove_child(c); c.queue_free()
 	if fresh: N.scroll.scroll_vertical = 0
-	N.sn.text = {side = Lang.t("Nebenaufgaben"), world = Lang.t("Welten"), team = Lang.t("Automaten und Maschinen"), shop = Lang.t("Shop"), gift = Lang.t("Tagesbonus"), wheel = Lang.t("Glücksrad"), stats = Lang.t("Auswertung")}.get(name_, "")
+	N.sn.text = {side = Lang.t("Nebenaufgaben"), world = Lang.t("Welten"), team = Lang.t("Automaten und Maschinen"), shop = Lang.t("Shop"), gift = Lang.t("Tagesbonus"), wheel = Lang.t("Glücksrad"), stats = Lang.t("Auswertung"), event = Lang.t(Weekly.theme(w)[0])}.get(name_, "")
 	match name_:
 		"side":
 			var list := Rules.sides(w, now()); side_key = _side_key(); _hint(Lang.t("Schaffe alle drei, dann öffnest du die Truhe. Mit Werbung geht es schneller, ohne geht es auch.") if net.on else Lang.t("Du bist offline. Truhe und Werbung gibt es wieder, sobald du Internet hast."))
@@ -413,6 +416,7 @@ func open(name_: String) -> void:
 			_head(Lang.t("Heute im Angebot")); for id in Rules.deals_today(w, tm): _deal_row(id)
 			_head(Lang.t("Gratis")); var turns := Rules.wheel_left(w, tm); _row("#23b567", Rules.fmt(free) + Lang.t(" Münzen"), Lang.t("Für ein kurzes Werbevideo"), null if hold > 0 else Lang.t("Ansehen"), func(): ad(Rules.fmt(free) + Lang.t(" Münzen gratis"), "Gratis-Münzen", func(): w.free = now(); give(free); open("shop")), left(hold))
 			_row("#7a3df0", Lang.t("Glücksrad"), Lang.t("Jeden Tag einmal gratis drehen"), Lang.t("Drehen") if turns[0] + turns[1] else null, open.bind("wheel"), Lang.t("Morgen")); _row("#ffc21a", Lang.t("Tagesbonus"), Lang.t("Jeden Tag mehr, bis Tag 7"), Lang.t("Abholen") if Rules.daily_ready(w, tm) else null, open.bind("gift"), Lang.t("Morgen"))
+		"event": _event_sheet()
 		"gift" when not net.on: _hint(Lang.t("Du bist offline. Den Tagesbonus gibt es wieder, sobald du Internet hast."))
 		"gift":
 			var ready := Rules.daily_ready(w, now()); _hint(Lang.t("Jeden Tag ein Geschenk. Verpasst du einen Tag, geht es trotzdem dort weiter, wo du warst.")); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 9); g.add_theme_constant_override("v_separation", 9); N.list.add_child(g)
@@ -435,6 +439,43 @@ func _gift(k: int) -> void:
 	var take := func(): var n := Rules.daily_claim(w, now()); if n: w.coins += n * (k - 1); store(); sfx.fx("won"); city.burst(here(3), GOLD, 80, 9); open(""); note("+" + Rules.fmt(n * k), here(), true); _top()
 	if k == 1: act("Tagesbonus abholen"); take.call()
 	else: ad(Rules.fmt(Rules.daily_pay(w, w.daily.n) * 3) + Lang.t(" Münzen Tagesbonus"), "Tagesbonus mal 3", take)
+# ---- Wochen-Event ----
+var find_week := -1
+var find_in := 6.0
+func _days(ms: float) -> String: return Lang.t("%d Tage") % ceili(ms / 864e5) if ms > 1728e5 else left(ms)
+func _event_sheet() -> void:
+	var th := Weekly.theme(w); var tm := now(); var got: int = w.event.got; var next := Weekly.reached(w); var size := Weekly.STEPS.size(); var pts: int = w.event.pts
+	var p := Kit.panel(Color(th[3]), 20, Vector2(15, 12), 4); N.list.add_child(p); var v := Kit.col(6); p.add_child(v); var h := Kit.row(8); v.add_child(h); h.add_child(Kit.icon("cup", 34)); var l := Kit.label(Lang.t("%d Punkte") % pts, 25, Color.WHITE, Kit.title); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(l); h.add_child(Kit.label(Lang.t("Noch %s") % _days(Weekly.left(tm)), 14, Color.WHITE))
+	var bar := Kit.bar(Kit.SUN, 11); v.add_child(bar); var from: int = Weekly.STEPS[next - 1][0] if next else 0; bar.value = 1.0 if next == size else float(pts - from) / (Weekly.STEPS[next][0] - from); v.add_child(Kit.wrap(Lang.t("Alle Preise erreicht. Nächste Woche kommt ein neues Event!") if next == size else Lang.t("Noch %d Punkte bis zum nächsten Preis") % (Weekly.STEPS[next][0] - pts), 14, Color.WHITE))
+	if not net.on: _hint(Lang.t("Du bist offline. Punkte sammeln geht trotzdem, Preise holst du ab, sobald du Internet hast."))
+	elif got < size and Weekly.ready(w): var b := Kit.button(Lang.t("Preis abholen (%d)") % Weekly.ready(w), Kit.GREEN, _event_claim, 19); b.custom_minimum_size.y = 58; N.list.add_child(b)
+	var free := Weekly.films(w, tm); if next < size: _row("#7a3df0", Lang.t("+%d Punkte") % Weekly.worth(w, "film"), Lang.t("Kurzes Werbevideo, heute noch %d-mal") % free if free else Lang.t("Morgen gibt es wieder Videos"), Lang.t("Ansehen") if net.on and free else null, func(): ad(Lang.t("%d Punkte für das Event") % Weekly.worth(w, "film"), "Event-Punkte", func(): Weekly.film(w, now()); store(); sfx.fx("won"); _top(); open("event")), Lang.t("Morgen") if net.on else Lang.t("Offline"))
+	_head(Lang.t("So bekommst du Punkte")); _fact(Lang.t(th[4]), Lang.t("Liegt in der Stadt und im Park, einfach antippen") + (Lang.t(". Zählt diese Woche doppelt!") if th[2] == "item" else ""), "+%d" % Weekly.worth(w, "item"))
+	for q in Weekly.WAYS: _fact(Lang.t(q[1]), Lang.t("Zählt diese Woche doppelt!") if th[2] == q[0] else "", "+%d" % Weekly.worth(w, q[0]))
+	_head(Lang.t("Preise"))
+	for i in size: var q: Array = Weekly.STEPS[i]; var n := Weekly.coins(w, i); _fact(("✓ " if i < got else "") + (Lang.t("%s Münzen") % Rules.fmt(n) if n else Lang.t("%d Stunden doppelter Verdienst") % q[2] if q[1] == "boost" else Lang.t("Goldener Pokal für deinen Park")), Lang.t("Abgeholt") if i < got else Lang.t("Liegt bereit") if i < next else Lang.t("+5 % Verdienst in allen Welten, für immer") if q[1] == "cup" and not n else "", "%d" % q[0])
+	_hint(Lang.t("Pokale: %d von %d. Jede Woche kommt ein anderes Event mit eigenem Pokal. Nicht abgeholte Preise schreiben wir dir am Montag gut.") % [w.cups.count(true), w.cups.size()])
+func _event_claim() -> void:
+	if not net.on: offline(); return
+	var r := Weekly.claim(w, now()); if not r: return
+	act("Event-Preis"); store(); sfx.fx("won"); city.burst(here(3), PARTY, 90, 9); _top(); var n: float = r[1]
+	if r[0] == "cup": city.show_cups(w.cups, Weekly.LIST); open(""); home(5, 0.95); ask(Lang.t("Goldener Pokal!"), Lang.t("Er steht jetzt in deinem Park, %s. Alles verdient ab sofort 5 %% mehr.") % w.name, Lang.t("Super!"), Callable(), ""); return
+	open("event")
+	if n: ask(Lang.t("Geschafft!"), Lang.t("Du bekommst %s Münzen.") % Rules.fmt(n), Lang.t("Verdoppeln (Werbung)"), func(): ad(Lang.t("noch einmal %s Münzen") % Rules.fmt(n), "Event-Preis doppelt", func(): give(n); open("event")), Lang.t("Danke"))
+	else: ask(Lang.t("Geschafft!"), Lang.t("Dein Verdienst läuft jetzt doppelt."), Lang.t("Super!"), Callable(), "")
+func _find(o: Node3D) -> void: # Fundstück eingesammelt
+	o.visible = false; var n := Weekly.add(w, "item"); act("Fundstück"); sfx.fx("start"); city.burst(o.global_position + Vector3(0, 0.8, 0), [Weekly.theme(w)[3], "#ffffff"], 18, 5); note("+%d" % n, o.global_position + Vector3(0, 1.4, 0), true); _top()
+func _event_step() -> void: # viermal je Sekunde
+	if w.tour and Weekly.week(now()) != w.event.week and not blocked() and not N.talk.visible and visit.is_empty():
+		var r := Weekly.roll(w, now()); store(); city.show_cups(w.cups, Weekly.LIST); _top(); if r[0]: ask(Lang.t("Event vorbei!"), Lang.t("Du hattest noch %d Preise offen. Wir haben sie dir gutgeschrieben, %s Münzen sind dabei.") % [r[0], Rules.fmt(r[1])], Lang.t("Danke"), Callable(), "")
+	var on: bool = w.tour and Weekly.on(w); N.event.visible = on; if not on: return
+	var th := Weekly.theme(w); var k := mini(Weekly.reached(w), Weekly.STEPS.size() - 1); N.event_t.text = "%d/%d" % [w.event.pts, Weekly.STEPS[k][0]]; N.event_dot.visible = net.on and Weekly.ready(w) > 0
+	if find_week != w.event.week: find_week = w.event.week; Kit.paint(N.event, Color(th[3])); city.theme(th[1], th[3]); for o in city.finds: o.visible = false
+	find_in -= 0.25; if find_in > 0 or far_out() or shift.on: return
+	find_in = 12.0; var here_ := Vector2(eye.x, eye.z); var g = null
+	for o in city.finds: if not o.visible or Vector2(o.position.x, o.position.z).distance_to(here_) > 34: g = o; break # zu weit weg: hierher holen
+	var b := _near(); if CityMap.blocks[CityMap.PARK].at.distance_to(here_) < CityMap.blocks[b].at.distance_to(here_): b = CityMap.PARK
+	var free := city.find_spots(b).filter(func(p): return not city.finds.any(func(o): return o.visible and o != g and o.position.distance_to(p) < 5)); if g and free: g.position = free.pick_random(); g.visible = true
 func _spin(_film_: bool) -> void:
 	if wheel_busy or sheet != "wheel": return
 	var k := Rules.wheel_spin(w, now()); if k < 0: return
@@ -466,6 +507,7 @@ func _pops(dt: float) -> void: # Fenster von selbst: nie in der Einführung, nie
 		full_in -= dt; if full_in <= 0: full_in = -1.0; if not picked and fingers.is_empty(): _full_show() # spielt gerade weiter: auf den nächsten ruhigen Moment warten
 		return
 	pop_in -= dt; if pop_in > 0 or picked or away or test and pop_in > -900: return
+	if w.quest >= 6 and Weekly.on(w) and not w.event.seen: w.event.seen = true; pop_in = POP_PAUSE; store(); open("event"); return # neues Event einmal vorstellen
 	if w.quest >= 4 and Rules.daily_ready(w, now()) and not gift_shown: gift_shown = true; pop_in = POP_PAUSE; open("gift"); return
 	if w.quest >= 8 and Rules.deal_next(w, now()): pop_in = POP_PAUSE; store(); promo()
 var gift_shown := false
@@ -615,7 +657,7 @@ func _process(dt: float) -> void:
 	slow += dt; saved += dt; if saved > 8: saved = 0; store()
 	if slow < 0.25: return
 	if naming: _web_name(); N.yes.disabled = Rules.clean_name(N.name.text) == "" # Handy-Tastaturen melden Änderungen nicht
-	slow = 0; _top(); _panel(); if not shift.on: _write_tags()
+	slow = 0; _event_step(); _top(); _panel(); if not shift.on: _write_tags()
 	if sheet == "side" and not N.box.visible and side_key != _side_key(): open("side")
 	if not blocked() and not N.talk.visible:
 		if w.party: _finale()

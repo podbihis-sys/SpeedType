@@ -39,6 +39,8 @@ Jede Welt hat fünf Viertel und einen Park auf einer eigenen, unregelmäßigen K
 
 Sprachen: Deutsch und Englisch. Beim ersten Start zählt die Sprache des Handys, umstellen geht unter Technik. Deutsch steht im Code, Übersetzungen liegen in `lang/*.json`; `game/lang.gd` erklärt, wie eine neue dazukommt, `test/lang.gd` meldet fehlende Texte.
 
+Wochen-Event: Jede Woche (Montag bis Sonntag) läuft ein anderes von fünf Themen. Punkte bringen Fundstücke in der Stadt, Parkteile, Ziele, Schichten, Hilfe für Besucher und bis zu fünf Videos am Tag; eine Sache zählt in jeder Woche doppelt. Zehn Preise, der letzte ist ein goldener Pokal im Park mit dauerhaft +5 % Verdienst. Offene Preise werden am Montag gutgeschrieben. Alles steht in `game/weekly.gd` und braucht keinen Server.
+
 Werbung und Käufe (alles Test): Bestimmte Stufen (10, 25, 50 …) gibt es nach den ersten 25 Bauten nur gegen ein Werbevideo, ohne Internet normal für Münzen. Nach zwölf Bauten wird eine Vollbild-Werbung fällig. Sie kommt nur in ruhigen Momenten (nach einer Schicht, einer Reise oder einem Besucher), nie mitten im Bauen, höchstens alle drei Minuten. Statt fester Münzpakete gibt es wechselnde Aktionen mit echter Laufzeit, dazu Tagesbonus und Glücksrad. „Werbefrei“ gibt es nicht. Vor dem Start prüfen: Glücksrad und Pflichtwerbung nach den Regeln der Stores und Werbenetze.
 
 Ohne Internet läuft das Spiel weiter, aber ohne Werbung, Investoren, Besucher, Extra-Münzen und Shop.

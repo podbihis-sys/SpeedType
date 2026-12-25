@@ -5,7 +5,10 @@ func _ready() -> void:
 	for i in 20: d.halls[Rules.IDS[i]] = [120, 62, 55, 30, 27, 26, 12, 11, 60, 55, 30, 110, 55, 60, 30, 28, 120, 60, 12, 5][i]; d.auto[Rules.IDS[i]] = i < 14; d.mach[Rules.IDS[i]] = 3 - i % 4 if i < 12 else 0
 	if OS.has_environment("RC_LAND"): d.land = int(OS.get_environment("RC_LAND"))
 	if low: d = {v = 3, name = "Sam", tour = true, coins = 40}
+	if not low: d.event = {week = Weekly.week(Time.get_unix_time_from_system() * 1000), pts = 130, got = 2, seen = true}; d.cups = [true, true, false, true, true]
 	OS.set_environment("RC_TEST", "1"); OS.set_environment("RC_SAVE", JSON.stringify(d)); var m = load("res://game/main.tscn").instantiate(); add_child(m); await get_tree().create_timer(0.5).timeout
+	if OS.has_environment("RC_FINDS"): m._event_step(); var spots: Array = m.city.find_spots(int(OS.get_environment("RC_FINDS"))); for i in range(3, spots.size()): var g := Node3D.new(); m.city.add_child(g); m.city.finds.append(g)
+	if OS.has_environment("RC_FINDS"): m.find_week = -1; m._event_step(); m.find_in = 1e9; var sp: Array = m.city.find_spots(int(OS.get_environment("RC_FINDS"))); for i in sp.size(): m.city.finds[i].position = sp[i]; m.city.finds[i].visible = true
 	if OS.has_environment("RC_STATS"): for q in [["ad_offer", "Investor", 9], ["ad_done", "Investor", 7], ["ad_offer", "Truhe", 4], ["ad_done", "Truhe", 4], ["buy_offer", "Geldsack", 3], ["buy_done", "Geldsack", 1], ["buy_cancel", "Geldsack", 2], ["tap", "Halle", 41], ["tap", "Ausbauen", 33], ["tap", "Karte", 6]]: for i in q[2]: m.stats.event(q[0], q[1], m.w, 4.99 if q[0].begins_with("buy") else 0.0)
 	for s in OS.get_environment("RC_SHOTS").split(";"):
 		var q := s.split(",")

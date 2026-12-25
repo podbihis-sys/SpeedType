@@ -42,6 +42,8 @@ var plane: Node3D
 var npc: Node3D
 var flames := []
 var waste := []
+var finds := [] # Fundstücke zum Wochen-Event
+var cups := []
 var blaze := {}
 var mark: MeshInstance3D
 var sign_label: Label3D
@@ -102,9 +104,25 @@ func setup(w: int, player: String) -> void:
 	heli = Node3D.new(); add_child(heli); heli.scale = Vector3.ONE * 0.85; heli.position = Vector3(20, 11, -10); put("heli", heli); rotor = put("rotor", heli, null, Vector3(0, 1.28, 0)); _siren(heli, -0.4, -0.86, 0.2)
 	plane = Node3D.new(); add_child(plane); put("plane", plane); banner = _label(plane, Vector3(-9.6, 0, 0), 110, Color("#c93524"), 0.0085, Color("#fff6e3")); banner.rotation.x = -0.75
 	for i in 8: var f := put("flame_%d" % (i % 2), self); f.visible = false; flames.append(f); var o := put("item_%s" % ["bottle", "can", "news", "cup", "jar", "canister", "can", "bottle"][i], green, null, Vector3(CityMap.TRASH[i].x, 0.06, CityMap.TRASH[i].y), 1.25); o.visible = false; waste.append(o)
+	for i in 3: var g := Node3D.new(); add_child(g); g.visible = false; finds.append(g)
 	if w == 1: harbor = Harbor.new(); add_child(harbor); harbor.transform = Land.QUAY; harbor.setup(self)
 	if w == 3: _snow()
 	set_player(player)
+# ---- Wochen-Event ----
+func theme(item: String, color: String) -> void: # Fundstücke der Woche: großes Teil über einer farbigen Scheibe
+	for g in finds:
+		for c in g.get_children(): g.remove_child(c); c.queue_free()
+		var d := MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 0.85; m.bottom_radius = 0.85; m.height = 0.05; m.radial_segments = 24; m.rings = 0; d.mesh = m; d.material_override = _flat(color); d.position.y = 0.12; d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.add_child(d); put("item_" + item, g, null, Vector3(0, 0.5, 0), _tall(item, 1.25))
+func _tall(item: String, size: float) -> float: var b := model("item_" + item).get_aabb().size; return size / maxf(b.x, maxf(b.y, b.z)) # alle Teile gleich groß
+func find_spots(k: int) -> Array: # freie Stellen auf den Gehwegen eines Blocks, im Park auf der Wiese
+	if k == CityMap.PARK: return [Vector2(-11, 16), Vector2(11, 16), Vector2(-11.5, 38), Vector2(11.5, 38), Vector2(-4, 43), Vector2(4, 43)].map(func(p): return CityMap.out(Vector3(p.x + CityMap.PARK * CityMap.FAR, 0, p.y)))
+	var l := []; for j in 4: for q in [Vector2(-3.5, 6.35), Vector2(3.5, 6.35), Vector2(0, -7.05)]: var p := CityMap.lot(k * 4 + j); l.append(CityMap.out(p + Vector3(q.x, 0, q.y)))
+	return l
+func show_cups(l: Array, list: Array) -> void: # gewonnene Pokale stehen golden im Park
+	for c in cups: c.queue_free()
+	cups = []; var gold := StandardMaterial3D.new(); gold.albedo_color = Color("#ffc21a"); gold.metallic = 0.35; gold.roughness = 0.35
+	for i in l.size(): if l[i]:
+		var g := Node3D.new(); green.add_child(g); g.position = Vector3((i - 2) * 2.4, 0, 44.6); var b := MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 0.55; m.bottom_radius = 0.7; m.height = 0.8; m.radial_segments = 16; m.rings = 0; b.mesh = m; b.material_override = _flat("#f4ead2"); b.position.y = 0.45; g.add_child(b); put("item_" + list[i][1], g, gold, Vector3(0, 0.85, 0), _tall(list[i][1], 1.5)); cups.append(g)
 func set_player(n: String) -> void:
 	sign_label.text = Lang.t("%s von %s") % [Lang.t(info.themes[world].park), n] if n else Lang.t(info.themes[world].park); sign_label.pixel_size = minf(0.0092, 5.5 / maxf(1, sign_label.font.get_string_size(sign_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sign_label.font_size).x)); sign_label.position = Vector3(0, 3.55, 10.14); sign_label.no_depth_test = true
 	banner.text = Lang.t("  %s räumt die Stadt auf!  ") % n if n else Lang.t("  Recycling-Chaos  ")
@@ -299,4 +317,5 @@ func step(dt: float, w: Dictionary, eye: Vector3) -> void:
 	if harbor: harbor.step(t)
 	if snow: snow.position = Vector3(eye.x, 24, eye.z + 4)
 	if npc: npc.position.y = 0.06 + absf(sin(t * 4)) * 0.18
+	for i in finds.size(): if finds[i].visible: finds[i].get_child(1).rotation.y = t * 1.8 + i; finds[i].get_child(1).position.y = 0.55 + sin(t * 3 + i) * 0.14
 	for i in 8: if waste[i].visible: waste[i].rotation.y = t * 1.5 + i

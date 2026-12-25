@@ -70,7 +70,7 @@ static func cost(i: int, n: int, k := 1) -> float: return ceilf(COST[i] * GROW *
 static func most(i: int, n: int, coins: float) -> int: return maxi(1, floori(log(coins * (GROW - 1) / (COST[i] * GROW ** n) + 1 + 1e-9) / log(GROW)))
 static func deco_step(w) -> float: return 0.06 if w.world == 3 else 0.03
 static func deco_bonus(w) -> float: return deco_step(w) * w.deco.reduce(func(a, b): return a + b, 0)
-static func mult(w) -> float: return (1 + (0.5 if w.world == 1 else 0.25) * w.trucks) * (1 + deco_bonus(w)) * (1 + MEDAL * w.medals.count(true))
+static func mult(w) -> float: return (1 + (0.5 if w.world == 1 else 0.25) * w.trucks) * (1 + deco_bonus(w)) * (1 + MEDAL * w.medals.count(true)) * (1 + Weekly.CUP * w.get("cups", []).count(true))
 static func boosted(w, now: float) -> bool: return now < w.boost
 static func pay(w, id: String) -> float: return PAY[at(id)] * w.halls[id] * 2.0 ** (count(MILES, w.halls[id]) + w.mach[id]) * mult(w) * (TOWN_BONUS if town(w, land_of(id)) else 1.0)
 static func town(w, land: int) -> bool: # Viertel fertig?
@@ -170,7 +170,7 @@ static func rate(w, auto := true) -> float:
 	var a := rents(w)
 	for i in IDS.size(): if w.halls[IDS[i]] and (not auto or w.auto[IDS[i]]): a += pay(w, IDS[i]) / TIME[i]
 	return a
-static func tally(w, kind: String, n := 1.0) -> void: w.count[kind] = w.count.get(kind, 0.0) + n
+static func tally(w, kind: String, n := 1.0) -> void: w.count[kind] = w.count.get(kind, 0.0) + n; Weekly.add(w, kind)
 
 static func tap(w, id: String) -> bool:
 	if not w.halls.get(id, 0) or w.auto[id] or w.prog[id] > 0: return false
@@ -291,7 +291,7 @@ static func claim(w) -> float:
 		var n := reward(w); w.coins += n; w.quest += 1; sum += n; tally(w, "quest")
 	return sum
 static func due(w) -> float:
-	var c: Dictionary = w.duplicate(); c.count = w.count.duplicate(); return claim(c)
+	var c: Dictionary = w.duplicate(); c.count = w.count.duplicate(); c.erase("event"); return claim(c) # nur Vorschau: keine Event-Punkte
 
 static func num(v, lo: float, hi: float, d = null) -> float:
 	return clampf(v, lo, hi) if (v is float or v is int) and is_finite(v) else (lo if d == null else float(d))
@@ -318,7 +318,7 @@ static func tidy(d, now: float) -> Dictionary:
 	var open := int(num(d.get("open"), 0, WORLDS.size() - 1)); var world := int(num(d.get("world"), 0, open)); var w := own(d, now); var ws = d.get("worlds"); var md = d.get("medals"); var sd := _sub(d, "side"); var list := []
 	if sd.get("list") is Array:
 		for q in sd.list: if q is Dictionary and list.size() < 3 and num(q.get("k"), -1, 99) >= 0 and q.k < SIDE.size(): list.append({k = int(q.k), need = num(q.get("need"), 1, 1e300, 1), from = num(q.get("from"), 0, 1e300), got = q.get("got") == true, skip = q.get("skip") == true})
-	w.merge({v = 3, world = world, open = open, worlds = [], medals = [], count = {}, side = {list = list, pos = int(num(sd.get("pos"), 0, SIDE.size() - 1)), next = num(sd.get("next"), 0, now + SIDE_WAIT), chest = sd.get("chest") == true}, party = d.get("party") == true, starter = d.get("starter") == true, daily = {day = int(num(_sub(d, "daily").get("day"), 0, 1e7)), n = int(num(_sub(d, "daily").get("n"), 0, 6))}, wheel = {day = int(num(_sub(d, "wheel").get("day"), 0, 1e7)), n = int(num(_sub(d, "wheel").get("n"), 0, 9))}, deal = {id = str(_sub(d, "deal").get("id", "")), until = num(_sub(d, "deal").get("until"), 0, now + DEAL_HOURS * HOUR), pos = int(num(_sub(d, "deal").get("pos"), 0, 99))},
+	w.merge({v = 3, world = world, open = open, worlds = [], medals = [], count = {}, side = {list = list, pos = int(num(sd.get("pos"), 0, SIDE.size() - 1)), next = num(sd.get("next"), 0, now + SIDE_WAIT), chest = sd.get("chest") == true}, event = Weekly.tidy(d.get("event"), now), cups = range(Weekly.LIST.size()).map(func(i): return d.get("cups") is Array and i < d.cups.size() and d.cups[i] is bool and d.cups[i]), party = d.get("party") == true, starter = d.get("starter") == true, daily = {day = int(num(_sub(d, "daily").get("day"), 0, 1e7)), n = int(num(_sub(d, "daily").get("n"), 0, 6))}, wheel = {day = int(num(_sub(d, "wheel").get("day"), 0, 1e7)), n = int(num(_sub(d, "wheel").get("n"), 0, 9))}, deal = {id = str(_sub(d, "deal").get("id", "")), until = num(_sub(d, "deal").get("until"), 0, now + DEAL_HOURS * HOUR), pos = int(num(_sub(d, "deal").get("pos"), 0, 99))},
 		boost = num(d.get("boost"), 0, now + BOOST_MAX * HOUR), shifts = int(num(d.get("shifts"), 0, 1e9)), robot = int(num(d.get("robot"), 0, 5)), autoOn = d.get("autoOn") != false, stars = [], up = {}, managers = {}, jobs = int(num(d.get("jobs"), 0, 1e9)), free = num(d.get("free"), 0, now), tour = d.get("tour") == true, mute = d.get("mute") == true, name = clean_name(d.get("name"))})
 	for i in 20: w.stars.append(int(num(d.stars[i], 0, 3)) if d.get("stars") is Array and i < d.stars.size() else 0)
 	for m in ["plastic", "metal", "paper", "glass"]: w.up[m] = int(num(_sub(d, "up").get(m), 0, 3))
